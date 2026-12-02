@@ -2,7 +2,6 @@
 import type { Connection, CertInfo } from "~/types"
 import { LandingScreenServerStatus } from "~/enums"
 import { Channel, invoke } from "@tauri-apps/api/core"
-import { fetch as tauriFetch } from "@tauri-apps/plugin-http"
 import { ask, open } from "@tauri-apps/plugin-dialog"
 import { open as shellOpen } from "@tauri-apps/plugin-shell"
 
@@ -25,25 +24,9 @@ watch(searchFilter, (v) => localStorage.setItem("launcher-search", v))
 
 const servers: Connection[] = JSON.parse(await invoke("load_connections"))
 
-// Connectivity status tracking (lifted from BriefServerInfo)
-const serverStatuses = reactive<Record<string, LandingScreenServerStatus>>({})
+const { statuses: serverStatuses, webAdminUrls, checkAll } = useServerChecks()
 
-const checkConnectivity = async (server: Connection) => {
-  serverStatuses[server.id] = LandingScreenServerStatus.PENDING
-  try {
-    await tauriFetch(`${server.address}/api/system/info`, {
-      method: "GET",
-      danger: { acceptInvalidCerts: true, acceptInvalidHostnames: true },
-      connectTimeout: 2000,
-      headers: { "X-Requested-With": "Launcher" },
-    })
-    serverStatuses[server.id] = LandingScreenServerStatus.AVAILABLE
-  } catch {
-    serverStatuses[server.id] = LandingScreenServerStatus.UNAVAILABLE
-  }
-}
-
-onMounted(() => servers.forEach(checkConnectivity))
+onMounted(() => checkAll(servers))
 
 const filteredServers = computed(() =>
   servers.filter((server) => {
@@ -253,8 +236,16 @@ const importConnections = async () => {
   }
 }
 
-const refreshStatuses = () => {
-  servers.forEach(checkConnectivity)
+const refreshStatuses = () => checkAll(servers)
+
+const openWebAdmin = async (server: Connection) => {
+  const url = webAdminUrls[server.id]
+  if (!url) return
+  try {
+    await shellOpen(url)
+  } catch (e) {
+    launchError.value = `Could not open the web admin: ${e}`
+  }
 }
 
 const { theme, toggle: toggleTheme } = useTheme()
@@ -447,10 +438,12 @@ const deselectAll = () => {
               :key="server.id"
               :server="server"
               :status="serverStatuses[server.id]"
+              :web-admin-url="webAdminUrls[server.id]"
               :selected="selectedServerId === server.id"
               @select="selectedServerId = server.id"
               @launch="handleLaunchClick(server)"
               @edit="openSettings(server)"
+              @open-web-admin="openWebAdmin(server)"
             />
           </div>
         </div>
@@ -463,10 +456,12 @@ const deselectAll = () => {
           :key="server.id"
           :server="server"
           :status="serverStatuses[server.id]"
+          :web-admin-url="webAdminUrls[server.id]"
           :selected="selectedServerId === server.id"
           @select="selectedServerId = server.id"
           @launch="handleLaunchClick(server)"
           @edit="openSettings(server)"
+          @open-web-admin="openWebAdmin(server)"
         />
       </div>
     </div>

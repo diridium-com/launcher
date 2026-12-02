@@ -38,6 +38,26 @@ wrote it. An engine behind a port mapping can advertise a port the operator can'
 the two ports differ, Launcher stops and asks before going on. It compares only ports. Host
 names often differ in setups that work, such as SSH tunnels and port forwards.
 
+## The web admin button
+
+Added 2026-12-01.
+
+When the server list opens, and on Refresh, Launcher sends a HEAD request to
+`<address>/oie-webadmin/` for each connection. The address is resolved the same way as for the
+JNLP, so a context path or an address that names the JNLP file works. That path is where the
+Web Support plugin installs the web administrator inside the engine. On OIE 4.7.0 it answered
+404 without Web Support and 200 with it, and a 200 shows the button. Redirects aren't followed,
+because the engine's landing page at `/` answers 200 either way. A web administrator run with
+Node or Docker on its own port can't be found from the engine's address, so it isn't looked for.
+
+Certificate errors are ignored, as they are for the status dot. The check only decides whether
+to show a button. The browser that opens the page checks the certificate itself, and
+Launcher's pin doesn't carry over to it.
+
+Each check opens a session on the engine with no login in it. On OIE 4.7.0 the engine dropped
+it after 30 minutes idle, or sooner when `server.api.sessionmaxinactiveinterval` is set lower:
+at 120 seconds it was gone within 2.5 minutes.
+
 ## The jar cache
 
 Connections to the same engine type and version share one jar cache. A connection set not to
@@ -109,6 +129,9 @@ neither should print warnings.
 - The real launch runs on Linux x64 against OIE 4.7.0 only. Windows and macOS launches, and
   other engine versions, are checked by hand.
 - No automated test drives the certificate-changed, port-mismatch or cache-mismatch prompts.
+- No automated test runs the web admin button against a real engine. The check has unit tests
+  against a local HTTPS server, and the button was checked by hand against OIE 4.7.0 with and
+  without Web Support 1.3.0.
 - The Windows installers are installed and started on GitHub's runners only while a release
   is being prepared (`test-windows-installers.yml`). Every build runs the upgrade test from
   the latest published release.

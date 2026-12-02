@@ -111,11 +111,14 @@ release page.
 3. Launch a connection by double-clicking the desired server, or select it and click the play button.
 4. Edit a connection by clicking the pencil icon on a server row.
 5. Adjust the `Java Home` field's value if necessary. It must point at a JavaFX-enabled JDK (see Requirements).
+6. If an engine has the Web Support plugin installed, its row shows a globe button. It opens the
+   engine's web administrator in your default browser.
 
 ## Features
 
 - Dark theme UI with keyboard zoom support (Cmd/Ctrl +/-/0)
 - Real-time server connectivity status
+- Opens an engine's web administrator in your browser, when the engine serves one (the Web Support plugin)
 - Sort by group, name, last connected, or status
 - Java console output viewer
 - Per-connection TLS certificate pinning (trust on first use), for the self-signed certificates these servers usually carry

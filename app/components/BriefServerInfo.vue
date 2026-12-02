@@ -16,9 +16,11 @@ const props = defineProps<{
   server: Connection
   selected: boolean
   status?: LandingScreenServerStatus
+  // Set when the engine serves the web administrator itself; shows its button.
+  webAdminUrl?: string | null
 }>()
 
-const emit = defineEmits(["select", "launch", "edit"])
+const emit = defineEmits(["select", "launch", "edit", "open-web-admin"])
 
 const avatarColor = computed(() => {
   let hash = 0
@@ -110,6 +112,21 @@ const isAvailable = computed(() => currentStatus.value === LandingScreenServerSt
     </section>
 
     <div class="flex-none flex items-center gap-1 ml-2">
+      <!-- A double click here would also reach the row and launch, hence
+           dblclick.stop. Its second click (detail 2) is ignored so it opens one
+           browser tab, not two; keyboard presses report detail 0. -->
+      <button
+        v-if="webAdminUrl"
+        type="button"
+        :aria-label="`Open the web admin for ${server.name}`"
+        data-tooltip="Open web admin"
+        data-tooltip-side="left"
+        @click.stop="(e: MouseEvent) => { if (e.detail < 2) emit('open-web-admin') }"
+        @dblclick.stop
+        class="flex items-center justify-center size-7 rounded-md hover:bg-surface-3 text-text-tertiary hover:text-text-primary transition-all duration-100 hover:cursor-pointer"
+      >
+        <icon name="ph:globe" class="text-sm" />
+      </button>
       <button
         type="button"
         :aria-label="`Launch ${server.name}`"
