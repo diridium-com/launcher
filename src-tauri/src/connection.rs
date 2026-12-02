@@ -92,6 +92,11 @@ pub struct ConnectionEntry {
     pub icon_glyph: Option<String>,
     #[serde(default, rename = "iconColor")]
     pub icon_color: Option<String>,
+    /// The engine version the last successful launch read from the server's
+    /// JNLP, shown in the connection list. It changes only on the next launch,
+    /// so after an engine upgrade the list shows the old version until then.
+    #[serde(default, rename = "serverVersion")]
+    pub server_version: Option<String>,
 }
 
 pub struct ConnectionStore {
@@ -123,6 +128,7 @@ impl Default for ConnectionEntry {
             icon_path: None,
             icon_glyph: None,
             icon_color: None,
+            server_version: None,
         }
     }
 }
@@ -366,10 +372,13 @@ impl ConnectionStore {
         Ok(())
     }
 
-    pub fn update_last_connected(&self, id: &str) -> Result<(), Error> {
+    /// Record a successful launch: the time, and the engine version its JNLP
+    /// gave (None when it gave none).
+    pub fn update_last_connected(&self, id: &str, server_version: Option<String>) -> Result<(), Error> {
         let mut cache = self.con_cache.lock().expect("connection cache lock poisoned");
         if let Some(entry) = cache.get(id) {
             let mut updated = (**entry).clone();
+            updated.server_version = server_version;
             updated.last_connected = Some(
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -533,6 +542,54 @@ mod tests {
 
         assert_eq!(store.get("kept-0000").expect("kept").java_home, jre.to_str().unwrap());
         assert_eq!(store.get("replaced-0000").expect("replaced").java_home, find_java_home());
+
+        fs::remove_dir_all(&data_dir).ok();
+    }
+
+    /// A store written before serverVersion existed has no such key; it must
+    /// still load, with no version.
+    #[test]
+    fn a_saved_connection_without_a_server_version_still_loads() {
+        let data_dir = fresh_dir("noversion");
+        fs::create_dir_all(&data_dir).expect("create data dir");
+        let saved = serde_json::json!({"old-0000": {
+            "id": "old-0000", "name": "Old", "address": "https://127.0.0.1:8443",
+            "heapSize": "512m", "javaHome": "", "javaArgs": "", "lastConnected": 1700000000000_i64
+        }});
+        fs::write(data_dir.join("launcher-data.json"), saved.to_string()).expect("write store");
+
+        let store = ConnectionStore::init(data_dir.clone()).expect("init store");
+        let entry = store.get("old-0000").expect("the old connection loads");
+        assert_eq!(entry.server_version, None);
+        assert_eq!(entry.last_connected, Some(1700000000000));
+
+        fs::remove_dir_all(&data_dir).ok();
+    }
+
+    /// The version recorded after a launch reaches the file, so the list shows
+    /// it after a restart too, and a later launch with no version clears it.
+    #[test]
+    fn update_last_connected_saves_the_server_version() {
+        let data_dir = fresh_dir("version");
+        fs::create_dir_all(&data_dir).expect("create data dir");
+        let store = ConnectionStore::init(data_dir.clone()).expect("init store");
+        let ce = super::ConnectionEntry {
+            id: "ver-0000".to_string(),
+            name: "Versioned".to_string(),
+            address: "https://127.0.0.1:8443".to_string(),
+            ..Default::default()
+        };
+        store.save(ce).expect("save");
+
+        store.update_last_connected("ver-0000", Some("4.7.0".to_string())).expect("record launch");
+        let reopened = ConnectionStore::init(data_dir.clone()).expect("reopen store");
+        let entry = reopened.get("ver-0000").expect("connection");
+        assert_eq!(entry.server_version.as_deref(), Some("4.7.0"));
+        assert!(entry.last_connected.is_some());
+
+        reopened.update_last_connected("ver-0000", None).expect("record launch");
+        let reopened = ConnectionStore::init(data_dir.clone()).expect("reopen store");
+        assert_eq!(reopened.get("ver-0000").expect("connection").server_version, None);
 
         fs::remove_dir_all(&data_dir).ok();
     }

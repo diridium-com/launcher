@@ -18,6 +18,8 @@ WebKitWebDriver, Xvfb and dbus-run-session on PATH. Start the engine first
    prompt.
 4. The launch must end without an error, and the engine's event log must then show a new
    successful Login by admin: the administrator started and logged in.
+5. Once the launch has finished, the connection's row must show the engine's version, the
+   `version` attribute of the engine's webstart.jnlp read here directly.
 
 Writes status.log, events.json, screenshots and the drivers' logs into the run folder, stops
 the display, the app and the administrator, and exits 0 only when every check passed.
@@ -30,6 +32,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -72,6 +75,15 @@ class Engine:
         data = self.call("GET", f"/events?minEventId={min_id}&limit=100")
         found = ((data or {}).get("list") or {}).get("event") or []
         return found if isinstance(found, list) else [found]
+
+
+def jnlp_version(url):
+    """The version attribute of the engine's own webstart.jnlp, to compare with the row."""
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE  # the same test engine as Engine above
+    with urllib.request.urlopen(url.rstrip("/") + "/webstart.jnlp", context=ctx, timeout=60) as r:
+        return ET.fromstring(r.read()).get("version")
 
 
 def admin_logins(events):
@@ -179,6 +191,22 @@ def main():
         if outcome != "finished":
             problems.append(f"the launch did not finish cleanly: {outcome}")
         else:
+            # The top line of the row holds the name and "<version> · just now".
+            expected = jnlp_version(url)
+            row_js = ("const p = [...document.querySelectorAll('p')].find(e => e.textContent.trim() === arguments[0]);"
+                      " return p && p.parentElement ? p.parentElement.textContent.replace(/\\s+/g, ' ').trim() : null;")
+            row, until = None, time.time() + 15
+            while time.time() < until:
+                row = c.exec(row_js, [NAME])
+                if expected and row and expected in row:
+                    break
+                time.sleep(0.5)
+            if not expected:
+                problems.append("the engine's webstart.jnlp has no version attribute to compare with")
+            elif row and expected in row:
+                say(f"the row shows the engine version {expected}: {row!r}")
+            else:
+                problems.append(f"after the launch the row did not show the engine version {expected} (row text: {row!r})")
             end = time.time() + 180
             logins = []
             while not logins and time.time() < end:
@@ -210,7 +238,7 @@ def main():
         say(f"FAIL {p}")
     if problems:
         return 1
-    say("PASS: trusted on first use, progress after the prompt, admin logged in to the engine")
+    say("PASS: trusted on first use, progress after the prompt, admin logged in to the engine, row shows the version")
     return 0
 
 

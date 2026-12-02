@@ -17,6 +17,8 @@ export interface Connection {
   iconPath: string | null
   iconGlyph: string | null
   iconColor: string | null
+  // The engine version from the last successful launch's JNLP.
+  serverVersion: string | null
 }
 
 // Server leaf certificate details shown in the trust prompt. `sha256` (hex) is

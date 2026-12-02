@@ -38,6 +38,10 @@ wrote it. An engine behind a port mapping can advertise a port the operator can'
 the two ports differ, Launcher stops and asks before going on. It compares only ports. Host
 names often differ in setups that work, such as SSH tunnels and port forwards.
 
+The version on each row of the server list is the JNLP's `version` attribute, saved when a
+launch succeeds (added 2026-12-02). The list doesn't fetch it, so after an engine upgrade a
+row shows the old version until the next launch.
+
 ## The web admin button
 
 Added 2026-12-01.

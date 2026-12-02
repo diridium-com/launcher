@@ -48,6 +48,11 @@ const formatRelativeTime = (timestamp: number | null): string => {
 
 const lastConnectedLabel = computed(() => formatRelativeTime(props.server.lastConnected))
 
+// "4.7.0 · 2d ago": the engine version as of the last launch, beside its time.
+const versionAndTime = computed(() =>
+  [props.server.serverVersion, lastConnectedLabel.value].filter(Boolean).join(" · "),
+)
+
 // Chosen admin icon for this connection; null (no selection) keeps the
 // initials avatar rather than showing every row with the default icon.
 const iconSrc = ref<string | null>(null)
@@ -91,7 +96,11 @@ const isAvailable = computed(() => currentStatus.value === LandingScreenServerSt
       <div class="min-w-0 flex-1">
         <div class="flex items-center justify-between gap-2">
           <p class="font-medium text-sm text-text-primary truncate">{{ server.name }}</p>
-          <span v-if="lastConnectedLabel" class="flex-none text-xs text-text-tertiary">{{ lastConnectedLabel }}</span>
+          <span
+            v-if="versionAndTime"
+            class="flex-none max-w-48 truncate text-xs text-text-tertiary"
+            :title="versionAndTime"
+          >{{ versionAndTime }}</span>
         </div>
         <p class="text-xs text-text-secondary flex items-center gap-1.5">
           <span
