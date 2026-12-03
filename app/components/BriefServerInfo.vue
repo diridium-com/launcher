@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { LandingScreenServerStatus } from "~/enums"
-import type { Connection } from "~/types"
+import type { Connection, WebAdmin } from "~/types"
 import { invoke } from "@tauri-apps/api/core"
 
 const avatarColors = [
@@ -16,9 +16,12 @@ const props = defineProps<{
   server: Connection
   selected: boolean
   status?: LandingScreenServerStatus
+  // Set when the engine serves the web administrator itself; shows its button
+  // and its version.
+  webAdmin?: WebAdmin | null
 }>()
 
-const emit = defineEmits(["select", "launch", "edit"])
+const emit = defineEmits(["select", "launch", "edit", "open-web-admin"])
 
 const avatarColor = computed(() => {
   let hash = 0
@@ -45,6 +48,9 @@ const formatRelativeTime = (timestamp: number | null): string => {
 }
 
 const lastConnectedLabel = computed(() => formatRelativeTime(props.server.lastConnected))
+
+// Shown beside the name.
+const versionLabel = computed(() => (props.webAdmin ? `web admin ${props.webAdmin.version}` : ""))
 
 // Chosen admin icon for this connection; null (no selection) keeps the
 // initials avatar rather than showing every row with the default icon.
@@ -88,7 +94,10 @@ const isAvailable = computed(() => currentStatus.value === LandingScreenServerSt
 
       <div class="min-w-0 flex-1">
         <div class="flex items-center justify-between gap-2">
-          <p class="font-medium text-sm text-text-primary truncate">{{ server.name }}</p>
+          <div class="flex items-baseline gap-1.5 min-w-0">
+            <p class="font-medium text-sm text-text-primary truncate">{{ server.name }}</p>
+            <span v-if="versionLabel" class="flex-none text-xs text-text-tertiary">{{ versionLabel }}</span>
+          </div>
           <span v-if="lastConnectedLabel" class="flex-none text-xs text-text-tertiary">{{ lastConnectedLabel }}</span>
         </div>
         <p class="text-xs text-text-secondary flex items-center gap-1.5">
@@ -110,6 +119,21 @@ const isAvailable = computed(() => currentStatus.value === LandingScreenServerSt
     </section>
 
     <div class="flex-none flex items-center gap-1 ml-2">
+      <!-- A double click here would also reach the row and launch, hence
+           dblclick.stop. Its second click (detail 2) is ignored so it opens one
+           browser tab, not two; keyboard presses report detail 0. -->
+      <button
+        v-if="webAdmin"
+        type="button"
+        :aria-label="`Open the web admin for ${server.name}`"
+        data-tooltip="Open web admin"
+        data-tooltip-side="left"
+        @click.stop="(e: MouseEvent) => { if (e.detail < 2) emit('open-web-admin') }"
+        @dblclick.stop
+        class="flex items-center justify-center size-7 rounded-md hover:bg-surface-3 text-text-tertiary hover:text-text-primary transition-all duration-100 hover:cursor-pointer"
+      >
+        <icon name="ph:globe" class="text-sm" />
+      </button>
       <button
         type="button"
         :aria-label="`Launch ${server.name}`"
