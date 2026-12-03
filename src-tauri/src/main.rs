@@ -178,8 +178,6 @@ async fn launch(id: String, force: bool, ack_port_mismatch: bool, on_progress: C
         None
     };
 
-    // run() takes ownership of ws, so keep the version for the record below.
-    let server_version = ws.server_version.clone();
     let r = ws.run(ce, console_sink);
     if let Err(e) = r {
         let msg = e.to_string();
@@ -226,7 +224,7 @@ async fn launch(id: String, force: bool, ack_port_mismatch: bool, on_progress: C
         .map_err(|e| e.to_string())?;
     }
 
-    let _ = cs.update_last_connected(&id, server_version);
+    let _ = cs.update_last_connected(&id);
     Ok(serde_json::json!({ "code": 0 }).to_string())
 }
 

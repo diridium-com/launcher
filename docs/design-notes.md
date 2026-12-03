@@ -38,9 +38,10 @@ wrote it. An engine behind a port mapping can advertise a port the operator can'
 the two ports differ, Launcher stops and asks before going on. It compares only ports. Host
 names often differ in setups that work, such as SSH tunnels and port forwards.
 
-The version on each row of the server list is the JNLP's `version` attribute, saved when a
-launch succeeds (added 2026-12-02). The list doesn't fetch it, so after an engine upgrade a
-row shows the old version until the next launch.
+The version beside each server's name comes from the engine's `/api/server/version`, which the
+list's status check asks (added 2026-12-02). Measured on OIE 4.7.0: it answers without a login
+and sets no session cookie. The check asked `/api/system/info` before, which answered 401 and
+set a session cookie on every check. A response that isn't a version number shows nothing.
 
 ## The web admin button
 

@@ -175,10 +175,6 @@ pub struct WebstartFile {
     /// shadow their stock counterparts, and the JNLP lists each overlay before its
     /// stock jar. Preserving this order is what makes the overlays win.
     classpath_jars: Vec<PathBuf>,
-    /// The JNLP's `version` attribute as the engine wrote it ("4.7.0"), or None
-    /// when it has none. Saved on the connection after a successful launch and
-    /// shown in the connection list.
-    pub server_version: Option<String>,
 }
 
 /// from jnlp -> resources -> j2se
@@ -234,12 +230,10 @@ impl WebstartFile {
 
         let mut jnlp_version = "default".to_string();
         let mut jnlp_version_raw = "default".to_string();
-        let mut server_version = None;
         if let Some(jnlp_node) = get_node(&root, "jnlp") {
             if let Some(v) = jnlp_node.attribute("version") {
                 jnlp_version = v.replace(['/', '\\', '.'], "_");
                 jnlp_version_raw = v.to_string();
-                server_version = Some(v.to_string());
             }
         }
 
@@ -310,7 +304,6 @@ impl WebstartFile {
             args,
             j2ses,
             classpath_jars,
-            server_version,
         };
 
         Ok(ws)
@@ -1073,7 +1066,6 @@ mod tests {
                 PathBuf::from("/c/core/rhino-1.7.15.1.jar"),
                 PathBuf::from("/c/core/mirth-client.jar"),
             ],
-            server_version: None,
         };
         let cp = ws.classpath(":");
         assert_eq!(
@@ -1619,51 +1611,6 @@ mod tests {
             ws.args,
             "the JNLP arguments must survive to the launch unchanged"
         );
-        assert_eq!(
-            Some("4.6.0".to_string()),
-            ws.server_version,
-            "the JNLP's version attribute is what the connection list shows"
-        );
-
-        std::fs::remove_dir_all(&cache_root).ok();
-    }
-
-    /// A JNLP without a version attribute gives no version, rather than the
-    /// "default" placeholder `load` uses to name the cache folder.
-    #[test]
-    fn load_reports_no_server_version_when_the_jnlp_has_none() {
-        const JNLP: &str = concat!(
-            "<?xml version=\"1.0\"?>\n",
-            "<jnlp>\n",
-            "  <resources><j2se version=\"1.9+\"/></resources>\n",
-            "  <application-desc main-class=\"com.mirth.connect.client.ui.Mirth\">\n",
-            "    <argument>4.6.0</argument>\n",
-            "  </application-desc>\n",
-            "</jnlp>"
-        );
-        let cache_root =
-            std::env::temp_dir().join(format!("launcher-loadnover-{}", std::process::id()));
-        std::fs::create_dir_all(&cache_root).expect("cache root");
-        let (base_url, pin_hex, server) = serve_once_tls(JNLP);
-        let on_progress: Channel<serde_json::Value> = Channel::new(|_| Ok(()));
-        let logs = cache_root.join("logs");
-        std::fs::create_dir_all(&logs).expect("logs dir");
-        let ws = WebstartFile::load(super::LoadConfig {
-            base_url: &base_url,
-            cache_dir: &cache_root,
-            donotcache: false,
-            conn_id: "test-conn",
-            conn_name: "Test",
-            engine_type: "Open Integration Engine",
-            logs_dir: &logs,
-            on_progress: &on_progress,
-            pinned_cert_sha256: Some(pin_hex),
-            acknowledge_port_mismatch: false,
-            acknowledge_cache_mismatch: false,
-        })
-        .expect("load should succeed");
-        server.join().ok();
-        assert_eq!(None, ws.server_version);
 
         std::fs::remove_dir_all(&cache_root).ok();
     }

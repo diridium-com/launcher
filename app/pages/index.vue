@@ -25,7 +25,7 @@ watch(searchFilter, (v) => localStorage.setItem("launcher-search", v))
 // Reactive so a row can show what a launch just recorded (refreshConnection).
 const servers = reactive<Connection[]>(JSON.parse(await invoke("load_connections")))
 
-const { statuses: serverStatuses, webAdminUrls, checkAll } = useServerChecks()
+const { statuses: serverStatuses, versions: engineVersions, webAdminUrls, checkAll } = useServerChecks()
 
 onMounted(() => checkAll(servers))
 
@@ -98,13 +98,12 @@ const handleLaunchClick = (connection: Connection) => {
 const { trustCertificate, confirmCertChange, confirmCacheMismatch, confirmPortMismatch } =
   useConfirmRejectModal()
 
-// A successful launch saves its time and the engine's version on the Rust side;
-// copy them into the row so it shows them without reloading the list.
+// A successful launch saves its time on the Rust side; copy it into the row so
+// the row shows it without reloading the list.
 const refreshConnection = async (connection: Connection) => {
   try {
     const fresh = await invoke<Connection>("load_single_connection", { connectionId: connection.id })
     connection.lastConnected = fresh.lastConnected
-    connection.serverVersion = fresh.serverVersion
   } catch (e) {
     console.warn("could not refresh the connection after launch:", e)
   }
@@ -455,6 +454,7 @@ const deselectAll = () => {
               :server="server"
               :status="serverStatuses[server.id]"
               :web-admin-url="webAdminUrls[server.id]"
+              :engine-version="engineVersions[server.id]"
               :selected="selectedServerId === server.id"
               @select="selectedServerId = server.id"
               @launch="handleLaunchClick(server)"
@@ -473,6 +473,7 @@ const deselectAll = () => {
           :server="server"
           :status="serverStatuses[server.id]"
           :web-admin-url="webAdminUrls[server.id]"
+          :engine-version="engineVersions[server.id]"
           :selected="selectedServerId === server.id"
           @select="selectedServerId = server.id"
           @launch="handleLaunchClick(server)"
