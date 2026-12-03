@@ -24,7 +24,7 @@ watch(searchFilter, (v) => localStorage.setItem("launcher-search", v))
 
 const servers: Connection[] = JSON.parse(await invoke("load_connections"))
 
-const { statuses: serverStatuses, webAdminUrls, checkAll } = useServerChecks()
+const { statuses: serverStatuses, webAdmins, checkAll } = useServerChecks()
 
 onMounted(() => checkAll(servers))
 
@@ -239,7 +239,7 @@ const importConnections = async () => {
 const refreshStatuses = () => checkAll(servers)
 
 const openWebAdmin = async (server: Connection) => {
-  const url = webAdminUrls[server.id]
+  const url = webAdmins[server.id]?.url
   if (!url) return
   try {
     await shellOpen(url)
@@ -438,7 +438,7 @@ const deselectAll = () => {
               :key="server.id"
               :server="server"
               :status="serverStatuses[server.id]"
-              :web-admin-url="webAdminUrls[server.id]"
+              :web-admin="webAdmins[server.id]"
               :selected="selectedServerId === server.id"
               @select="selectedServerId = server.id"
               @launch="handleLaunchClick(server)"
@@ -456,7 +456,7 @@ const deselectAll = () => {
           :key="server.id"
           :server="server"
           :status="serverStatuses[server.id]"
-          :web-admin-url="webAdminUrls[server.id]"
+          :web-admin="webAdmins[server.id]"
           :selected="selectedServerId === server.id"
           @select="selectedServerId = server.id"
           @launch="handleLaunchClick(server)"

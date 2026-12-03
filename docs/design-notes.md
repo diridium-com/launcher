@@ -42,21 +42,24 @@ names often differ in setups that work, such as SSH tunnels and port forwards.
 
 Added 2026-12-01.
 
-When the server list opens, and on Refresh, Launcher sends a HEAD request to
-`<address>/oie-webadmin/` for each connection. The address is resolved the same way as for the
-JNLP, so a context path or an address that names the JNLP file works. That path is where the
-Web Support plugin installs the web administrator inside the engine. On OIE 4.7.0 it answered
-404 without Web Support and 200 with it, and a 200 shows the button. Redirects aren't followed,
-because the engine's landing page at `/` answers 200 either way. A web administrator run with
-Node or Docker on its own port can't be found from the engine's address, so it isn't looked for.
+When the server list opens, and on Refresh, Launcher asks each engine for
+`<address>/oie-webadmin/webadmin/config.json`. The address is resolved the same way as for the
+JNLP, so a context path or an address that names the JNLP file works. `/oie-webadmin/` is where
+the Web Support plugin installs the web administrator inside the engine, and the web client's
+own server code says its login screen loads that file before sign-in. A 200 whose JSON has a
+`version` shows the button, and "web admin <version>" beside the server's name. Redirects
+aren't followed, because the engine's landing page at `/` answers 200 either way. A web
+administrator run with Node or Docker on its own port can't be found from the engine's address,
+so it isn't looked for.
+
+Measured on OIE 4.7.0: with Web Support 1.3.0 the file answered 200 with `"version": "1.3.0"`,
+without it 404, and neither set a session cookie. The page itself sets one, so asking the file
+rather than the page keeps the check from opening an anonymous session on the engine at every
+refresh.
 
 Certificate errors are ignored, as they are for the status dot. The check only decides whether
-to show a button. The browser that opens the page checks the certificate itself, and
-Launcher's pin doesn't carry over to it.
-
-Each check opens a session on the engine with no login in it. On OIE 4.7.0 the engine dropped
-it after 30 minutes idle, or sooner when `server.api.sessionmaxinactiveinterval` is set lower:
-at 120 seconds it was gone within 2.5 minutes.
+to show a button and a version. The browser that opens the page checks the certificate itself,
+and Launcher's pin doesn't carry over to it.
 
 ## The jar cache
 

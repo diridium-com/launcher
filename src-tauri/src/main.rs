@@ -339,23 +339,20 @@ fn set_suppress_port_mismatch(
     cs.set_suppress_port_mismatch(&connection_id, suppress).map_err(|e| e.to_string())
 }
 
-/// The address of the web administrator the engine serves itself, or None when
-/// it serves none or can't be reached. Backs the web admin button in the
-/// connection list.
+/// The web administrator the engine serves itself (its address and version),
+/// or None when it serves none or can't be reached. Backs the web admin button
+/// and version in the connection list.
 #[tauri::command(rename_all = "snake_case")]
-async fn check_web_admin(id: String, cs: State<'_, ConnectionStore>) -> Result<Option<String>, String> {
+async fn check_web_admin(
+    id: String,
+    cs: State<'_, ConnectionStore>,
+) -> Result<Option<webadmin::WebAdmin>, String> {
     let address = cs
         .get(&id)
         .ok_or_else(|| format!("connection not found: {}", id))?
         .address
         .clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let url = webadmin::web_admin_url(&address).ok()?;
-        match webadmin::serves_web_admin(&url) {
-            Ok(true) => Some(url),
-            _ => None,
-        }
-    })
+    tauri::async_runtime::spawn_blocking(move || webadmin::find_web_admin(&address))
     .await
     .map_err(|e| e.to_string())
 }

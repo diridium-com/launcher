@@ -10,10 +10,19 @@
 //! Docker listens on its own port and can't be found from the engine's
 //! address, so it isn't looked for.
 
+use std::io::Read;
 use std::time::Duration;
 
 use anyhow::{bail, Result};
 use reqwest::{redirect, StatusCode, Url};
+use serde::Serialize;
+
+/// A web administrator the engine serves: the page to open, and its version.
+#[derive(Debug, PartialEq, Serialize)]
+pub(crate) struct WebAdmin {
+    pub url: String,
+    pub version: String,
+}
 
 /// The web administrator's address for a connection's configured address: the
 /// folder launch fetches the JNLP from, plus `oie-webadmin/`. Sharing launch's
@@ -30,18 +39,27 @@ pub(crate) fn web_admin_url(address: &str) -> Result<String> {
     Ok(url)
 }
 
-/// Whether the engine serves the web administrator at `url`: a HEAD request,
-/// redirects not followed, answered with 200.
+/// A version as the web administrator writes it ("1.3.0"); anything else is
+/// not shown.
+fn is_version(v: &str) -> bool {
+    v.len() <= 32
+        && v.starts_with(|c: char| c.is_ascii_digit())
+        && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '+')
+}
+
+/// The web administrator's version, from the `webadmin/config.json` under
+/// `page_url`, or None when that answers anything but a 200 whose JSON has a
+/// version. The web administrator's own login screen loads that file before
+/// sign-in. Measured on OIE 4.7.0 with Web Support 1.3.0: a public 200 with
+/// `"version": "1.3.0"` and no session cookie, where the page itself sets one.
 ///
-/// Measured on OIE 4.7.0: the path is a 404 without Web Support and a 200 with
-/// it. Redirects are not followed because the engine's landing page at `/`
-/// answers 200 with or without Web Support, so a redirect to it (from a proxy,
-/// say) would otherwise read as a web administrator.
+/// Redirects are not followed, because the engine's landing page at `/`
+/// answers 200 with or without Web Support.
 ///
 /// Certificate errors are ignored, as the connection list's reachability check
-/// ignores them. This only decides whether to show a button, and the browser
-/// that opens the page checks the certificate itself.
-pub(crate) fn serves_web_admin(url: &str) -> Result<bool> {
+/// ignores them. This only decides whether to show a button and a version, and
+/// the browser that opens the page checks the certificate itself.
+pub(crate) fn web_admin_version(page_url: &str) -> Result<Option<String>> {
     let client = reqwest::blocking::Client::builder()
         .use_native_tls()
         .danger_accept_invalid_certs(true)
@@ -53,8 +71,32 @@ pub(crate) fn serves_web_admin(url: &str) -> Result<bool> {
         .connect_timeout(Duration::from_secs(2))
         .timeout(Duration::from_secs(5))
         .build()?;
-    let resp = client.head(url).send()?;
-    Ok(resp.status() == StatusCode::OK)
+    let resp = client.get(format!("{}webadmin/config.json", page_url)).send()?;
+    if resp.status() != StatusCode::OK {
+        return Ok(None);
+    }
+    // The file is a few hundred bytes; read no more than 64 KB of whatever answers.
+    let mut body = String::new();
+    if resp.take(64 * 1024).read_to_string(&mut body).is_err() {
+        return Ok(None);
+    }
+    let json: serde_json::Value = match serde_json::from_str(&body) {
+        Ok(v) => v,
+        Err(_) => return Ok(None),
+    };
+    Ok(json
+        .get("version")
+        .and_then(|v| v.as_str())
+        .filter(|v| is_version(v))
+        .map(str::to_string))
+}
+
+/// The web administrator a connection's engine serves, or None when it serves
+/// none, can't be reached, or the address isn't a web address.
+pub(crate) fn find_web_admin(address: &str) -> Option<WebAdmin> {
+    let url = web_admin_url(address).ok()?;
+    let version = web_admin_version(&url).ok()??;
+    Some(WebAdmin { url, version })
 }
 
 #[cfg(test)]
@@ -88,13 +130,32 @@ mod tests {
         }
     }
 
+    #[test]
+    fn is_version_takes_version_numbers_only() {
+        for ok in ["1.3.0", "4.7.0", "1.3.0-beta.1", "0.6.0+build.7"] {
+            assert!(is_version(ok), "{} was refused", ok);
+        }
+        for bad in ["", "v1.3.0", "<script>", "1.3.0 ", &"9".repeat(33)] {
+            assert!(!is_version(bad), "{:?} was accepted", bad);
+        }
+    }
+
+    fn ok_json(body: &str) -> String {
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        )
+    }
+
     /// An HTTPS server with a self-signed certificate for a name other than
     /// the address the client uses, as most engines have. The first request
-    /// gets `first_response`; any later one gets a 200, so a client that
-    /// followed a redirect would be caught reading it. Serves for a second
-    /// after the first request, then returns every request line it saw.
-    fn serve_tls(first_response: &'static str) -> (String, std::thread::JoinHandle<Vec<String>>) {
-        use std::io::{Read, Write};
+    /// gets `first_response`; any later one gets a 200 with a valid config, so
+    /// a client that followed a redirect would be caught reading it. Serves for
+    /// a second after the first request, then returns every request line it
+    /// saw. Returns the server's base address.
+    fn serve_tls(first_response: String) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::Write;
         use std::net::TcpListener;
         use std::time::Instant;
 
@@ -117,8 +178,7 @@ mod tests {
 
         let handle = std::thread::spawn(move || {
             let mut lines = Vec::new();
-            let started = Instant::now();
-            let mut deadline = started + Duration::from_secs(10);
+            let mut deadline = Instant::now() + Duration::from_secs(10);
             while Instant::now() < deadline {
                 let mut stream = match listener.accept() {
                     Ok((s, _)) => s,
@@ -145,9 +205,9 @@ mod tests {
                     lines.push(line.to_string());
                 }
                 let resp = if lines.len() == 1 {
-                    first_response
+                    first_response.clone()
                 } else {
-                    "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    ok_json(r#"{"version":"9.9.9"}"#)
                 };
                 let _ = tls.write_all(resp.as_bytes());
                 let _ = tls.flush();
@@ -156,33 +216,48 @@ mod tests {
             lines
         });
 
-        (format!("https://127.0.0.1:{}/oie-webadmin/", addr.port()), handle)
+        (format!("https://127.0.0.1:{}", addr.port()), handle)
+    }
+
+    const REQUEST: &str = "GET /oie-webadmin/webadmin/config.json HTTP/1.1";
+
+    #[test]
+    fn a_config_with_a_version_is_the_web_admin() {
+        let (base, server) = serve_tls(ok_json(r#"{"version":"1.3.0","deployment":"war"}"#));
+        assert_eq!(
+            find_web_admin(&base),
+            Some(WebAdmin { url: format!("{}/oie-webadmin/", base), version: "1.3.0".to_string() })
+        );
+        assert_eq!(server.join().unwrap(), vec![REQUEST]);
     }
 
     #[test]
-    fn a_200_means_the_engine_serves_the_web_admin() {
-        let (url, server) =
-            serve_tls("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        assert!(serves_web_admin(&url).expect("request"));
-        assert_eq!(server.join().unwrap(), vec!["HEAD /oie-webadmin/ HTTP/1.1"]);
-    }
-
-    #[test]
-    fn a_404_means_it_does_not() {
-        let (url, server) =
-            serve_tls("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        assert!(!serves_web_admin(&url).expect("request"));
-        assert_eq!(server.join().unwrap().len(), 1);
+    fn a_404_means_there_is_none() {
+        let (base, server) = serve_tls(
+            "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
+        );
+        assert_eq!(find_web_admin(&base), None);
+        assert_eq!(server.join().unwrap(), vec![REQUEST]);
     }
 
     #[test]
     fn a_redirect_is_not_followed_and_does_not_count() {
-        let (url, server) = serve_tls(
-            "HTTP/1.1 302 Found\r\nLocation: /\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        let (base, server) = serve_tls(
+            "HTTP/1.1 302 Found\r\nLocation: /\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                .to_string(),
         );
-        assert!(!serves_web_admin(&url).expect("request"));
+        assert_eq!(find_web_admin(&base), None);
         // One request only: following the redirect would have been a second.
-        assert_eq!(server.join().unwrap(), vec!["HEAD /oie-webadmin/ HTTP/1.1"]);
+        assert_eq!(server.join().unwrap(), vec![REQUEST]);
+    }
+
+    #[test]
+    fn a_200_without_a_usable_version_does_not_count() {
+        for body in ["<html>landing page</html>", r#"{"deployment":"war"}"#, r#"{"version":"<b>1</b>"}"#] {
+            let (base, server) = serve_tls(ok_json(body));
+            assert_eq!(find_web_admin(&base), None, "body {}", body);
+            server.join().unwrap();
+        }
     }
 
     #[test]
@@ -191,6 +266,7 @@ mod tests {
             .and_then(|l| l.local_addr())
             .expect("free port")
             .port();
-        assert!(serves_web_admin(&format!("https://127.0.0.1:{}/oie-webadmin/", port)).is_err());
+        let url = format!("https://127.0.0.1:{}/oie-webadmin/", port);
+        assert!(web_admin_version(&url).is_err());
     }
 }

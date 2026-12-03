@@ -1,4 +1,4 @@
-import type { Connection } from "~/types"
+import type { Connection, WebAdmin } from "~/types"
 import { LandingScreenServerStatus } from "~/enums"
 import { invoke } from "@tauri-apps/api/core"
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http"
@@ -8,8 +8,8 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http"
 // serves the web administrator itself (the web admin button).
 export const useServerChecks = () => {
   const statuses = reactive<Record<string, LandingScreenServerStatus>>({})
-  // The web admin's address per connection id; null when the engine serves none.
-  const webAdminUrls = reactive<Record<string, string | null>>({})
+  // The web admin per connection id; null when the engine serves none.
+  const webAdmins = reactive<Record<string, WebAdmin | null>>({})
 
   const checkConnectivity = async (server: Connection) => {
     statuses[server.id] = LandingScreenServerStatus.PENDING
@@ -27,11 +27,11 @@ export const useServerChecks = () => {
   }
 
   const checkWebAdmin = async (server: Connection) => {
-    webAdminUrls[server.id] = null
+    webAdmins[server.id] = null
     try {
-      webAdminUrls[server.id] = await invoke<string | null>("check_web_admin", { id: server.id })
+      webAdmins[server.id] = await invoke<WebAdmin | null>("check_web_admin", { id: server.id })
     } catch {
-      webAdminUrls[server.id] = null
+      webAdmins[server.id] = null
     }
   }
 
@@ -42,5 +42,5 @@ export const useServerChecks = () => {
     }
   }
 
-  return { statuses, webAdminUrls, checkAll }
+  return { statuses, webAdmins, checkAll }
 }

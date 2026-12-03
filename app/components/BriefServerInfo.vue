@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { LandingScreenServerStatus } from "~/enums"
-import type { Connection } from "~/types"
+import type { Connection, WebAdmin } from "~/types"
 import { invoke } from "@tauri-apps/api/core"
 
 const avatarColors = [
@@ -16,8 +16,9 @@ const props = defineProps<{
   server: Connection
   selected: boolean
   status?: LandingScreenServerStatus
-  // Set when the engine serves the web administrator itself; shows its button.
-  webAdminUrl?: string | null
+  // Set when the engine serves the web administrator itself; shows its button
+  // and its version.
+  webAdmin?: WebAdmin | null
 }>()
 
 const emit = defineEmits(["select", "launch", "edit", "open-web-admin"])
@@ -47,6 +48,9 @@ const formatRelativeTime = (timestamp: number | null): string => {
 }
 
 const lastConnectedLabel = computed(() => formatRelativeTime(props.server.lastConnected))
+
+// Shown beside the name.
+const versionLabel = computed(() => (props.webAdmin ? `web admin ${props.webAdmin.version}` : ""))
 
 // Chosen admin icon for this connection; null (no selection) keeps the
 // initials avatar rather than showing every row with the default icon.
@@ -90,7 +94,10 @@ const isAvailable = computed(() => currentStatus.value === LandingScreenServerSt
 
       <div class="min-w-0 flex-1">
         <div class="flex items-center justify-between gap-2">
-          <p class="font-medium text-sm text-text-primary truncate">{{ server.name }}</p>
+          <div class="flex items-baseline gap-1.5 min-w-0">
+            <p class="font-medium text-sm text-text-primary truncate">{{ server.name }}</p>
+            <span v-if="versionLabel" class="flex-none text-xs text-text-tertiary">{{ versionLabel }}</span>
+          </div>
           <span v-if="lastConnectedLabel" class="flex-none text-xs text-text-tertiary">{{ lastConnectedLabel }}</span>
         </div>
         <p class="text-xs text-text-secondary flex items-center gap-1.5">
@@ -116,7 +123,7 @@ const isAvailable = computed(() => currentStatus.value === LandingScreenServerSt
            dblclick.stop. Its second click (detail 2) is ignored so it opens one
            browser tab, not two; keyboard presses report detail 0. -->
       <button
-        v-if="webAdminUrl"
+        v-if="webAdmin"
         type="button"
         :aria-label="`Open the web admin for ${server.name}`"
         data-tooltip="Open web admin"
