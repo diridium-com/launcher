@@ -25,7 +25,7 @@ watch(searchFilter, (v) => localStorage.setItem("launcher-search", v))
 // Reactive so a row can show what a launch just recorded (refreshConnection).
 const servers = reactive<Connection[]>(JSON.parse(await invoke("load_connections")))
 
-const { statuses: serverStatuses, versions: engineVersions, webAdminUrls, checkAll } = useServerChecks()
+const { statuses: serverStatuses, versions: engineVersions, webAdmins, checkAll } = useServerChecks()
 
 onMounted(() => checkAll(servers))
 
@@ -254,7 +254,7 @@ const importConnections = async () => {
 const refreshStatuses = () => checkAll(servers)
 
 const openWebAdmin = async (server: Connection) => {
-  const url = webAdminUrls[server.id]
+  const url = webAdmins[server.id]?.url
   if (!url) return
   try {
     await shellOpen(url)
@@ -453,7 +453,7 @@ const deselectAll = () => {
               :key="server.id"
               :server="server"
               :status="serverStatuses[server.id]"
-              :web-admin-url="webAdminUrls[server.id]"
+              :web-admin="webAdmins[server.id]"
               :engine-version="engineVersions[server.id]"
               :selected="selectedServerId === server.id"
               @select="selectedServerId = server.id"
@@ -472,7 +472,7 @@ const deselectAll = () => {
           :key="server.id"
           :server="server"
           :status="serverStatuses[server.id]"
-          :web-admin-url="webAdminUrls[server.id]"
+          :web-admin="webAdmins[server.id]"
           :engine-version="engineVersions[server.id]"
           :selected="selectedServerId === server.id"
           @select="selectedServerId = server.id"

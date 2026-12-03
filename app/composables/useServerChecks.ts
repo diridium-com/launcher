@@ -1,4 +1,4 @@
-import type { Connection } from "~/types"
+import type { Connection, WebAdmin } from "~/types"
 import { LandingScreenServerStatus } from "~/enums"
 import { invoke } from "@tauri-apps/api/core"
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http"
@@ -27,8 +27,8 @@ export const useServerChecks = () => {
   const statuses = reactive<Record<string, LandingScreenServerStatus>>({})
   // The engine's version per connection id; null when it didn't report one.
   const versions = reactive<Record<string, string | null>>({})
-  // The web admin's address per connection id; null when the engine serves none.
-  const webAdminUrls = reactive<Record<string, string | null>>({})
+  // The web admin per connection id; null when the engine serves none.
+  const webAdmins = reactive<Record<string, WebAdmin | null>>({})
 
   // One request answers both: any response means the engine is up, and a 200
   // carries its version. On OIE 4.7.0 /api/server/version needs no login and
@@ -55,11 +55,11 @@ export const useServerChecks = () => {
   }
 
   const checkWebAdmin = async (server: Connection) => {
-    webAdminUrls[server.id] = null
+    webAdmins[server.id] = null
     try {
-      webAdminUrls[server.id] = await invoke<string | null>("check_web_admin", { id: server.id })
+      webAdmins[server.id] = await invoke<WebAdmin | null>("check_web_admin", { id: server.id })
     } catch {
-      webAdminUrls[server.id] = null
+      webAdmins[server.id] = null
     }
   }
 
@@ -70,5 +70,5 @@ export const useServerChecks = () => {
     }
   }
 
-  return { statuses, versions, webAdminUrls, checkAll }
+  return { statuses, versions, webAdmins, checkAll }
 }

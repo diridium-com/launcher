@@ -19,6 +19,12 @@ export interface Connection {
   iconColor: string | null
 }
 
+// A web administrator an engine serves itself: the page to open, and its version.
+export interface WebAdmin {
+  url: string
+  version: string
+}
+
 // Server leaf certificate details shown in the trust prompt. `sha256` (hex) is
 // the value to verify out-of-band; the rest is self-asserted context.
 export interface CertInfo {
