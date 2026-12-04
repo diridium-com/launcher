@@ -19,7 +19,7 @@ const props = defineProps<{
   // Set when the engine serves the web administrator itself; shows its button
   // and its version.
   webAdmin?: WebAdmin | null
-  // The engine's version from the list's status check; shown beside the name.
+  // The engine's version from the list's status check; shown on the row.
   engineVersion?: string | null
 }>()
 
@@ -50,11 +50,6 @@ const formatRelativeTime = (timestamp: number | null): string => {
 }
 
 const lastConnectedLabel = computed(() => formatRelativeTime(props.server.lastConnected))
-
-// Shown beside the name: "4.7.0 · web admin 1.3.0", or whichever part is known.
-const versionLabel = computed(() =>
-  [props.engineVersion, props.webAdmin && `web admin ${props.webAdmin.version}`].filter(Boolean).join(" · "),
-)
 
 // Chosen admin icon for this connection; null (no selection) keeps the
 // initials avatar rather than showing every row with the default icon.
@@ -98,10 +93,7 @@ const isAvailable = computed(() => currentStatus.value === LandingScreenServerSt
 
       <div class="min-w-0 flex-1">
         <div class="flex items-center justify-between gap-2">
-          <div class="flex items-baseline gap-1.5 min-w-0">
-            <p class="font-medium text-sm text-text-primary truncate">{{ server.name }}</p>
-            <span v-if="versionLabel" class="flex-none text-xs text-text-tertiary">{{ versionLabel }}</span>
-          </div>
+          <p class="font-medium text-sm text-text-primary truncate">{{ server.name }}</p>
           <span v-if="lastConnectedLabel" class="flex-none text-xs text-text-tertiary">{{ lastConnectedLabel }}</span>
         </div>
         <p class="text-xs text-text-secondary flex items-center gap-1.5">
@@ -118,6 +110,16 @@ const isAvailable = computed(() => currentStatus.value === LandingScreenServerSt
             <span class="text-text-disabled">·</span>
             <span class="flex-none text-text-tertiary">{{ server.username }}</span>
           </template>
+          <!-- Right-aligned under the time, so versions line up down the list. -->
+          <span v-if="engineVersion || webAdmin" class="ml-auto flex-none flex items-center gap-1 text-text-tertiary">
+            <span v-if="engineVersion">{{ engineVersion }}</span>
+            <span v-if="engineVersion && webAdmin" class="text-text-disabled">·</span>
+            <template v-if="webAdmin">
+              <icon name="ph:globe" class="text-xs" />
+              <span class="sr-only">web admin </span>
+              <span>{{ webAdmin.version }}</span>
+            </template>
+          </span>
         </p>
       </div>
     </section>
@@ -138,6 +140,8 @@ const isAvailable = computed(() => currentStatus.value === LandingScreenServerSt
       >
         <icon name="ph:globe" class="text-sm" />
       </button>
+      <!-- Keeps the column width the same on every row, so the versions line up. -->
+      <span v-else class="size-7" aria-hidden="true" />
       <button
         type="button"
         :aria-label="`Launch ${server.name}`"

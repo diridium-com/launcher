@@ -18,9 +18,9 @@ WebKitWebDriver, Xvfb and dbus-run-session on PATH. Start the engine first
    prompt.
 4. The launch must end without an error, and the engine's event log must then show a new
    successful Login by admin: the administrator started and logged in.
-5. Before the launch, the connection's row must show the engine's version beside its name
-   (the list's status check reads it), matching the `version` attribute of the engine's
-   webstart.jnlp read here directly. After the launch, the row must say "just now".
+5. Before the launch, the connection's row must show the engine's version (the list's status
+   check reads it), matching the `version` attribute of the engine's webstart.jnlp read here
+   directly. After the launch, the row must say "just now".
 
 Writes status.log, events.json, screenshots and the drivers' logs into the run folder, stops
 the display, the app and the administrator, and exits 0 only when every check passed.
@@ -87,17 +87,17 @@ def jnlp_version(url):
         return ET.fromstring(r.read()).get("version")
 
 
-# The text of a row's top line (name, version and last-connected time), or None.
-ROW_TOP = ("const p = [...document.querySelectorAll('p')].find(e => e.textContent.trim() === arguments[0]);"
-           " const top = p && p.closest('.justify-between');"
-           " return top ? top.textContent.replace(/\\s+/g, ' ').trim() : null;")
+# The text of a whole row (name, last-connected time, address, versions), or None.
+ROW_TEXT = ("const p = [...document.querySelectorAll('p')].find(e => e.textContent.trim() === arguments[0]);"
+            " const row = p && p.closest('.group');"
+            " return row ? row.textContent.replace(/\\s+/g, ' ').trim() : null;")
 
 
 def row_shows(c, text, timeout=15):
-    """Wait until the row's top line contains text; return (found, last row text)."""
+    """Wait until the row's text contains text; return (found, last row text)."""
     row, until = None, time.time() + timeout
     while time.time() < until:
-        row = c.exec(ROW_TOP, [NAME])
+        row = c.exec(ROW_TEXT, [NAME])
         if row and text in row:
             return True, row
         time.sleep(0.5)

@@ -119,7 +119,7 @@ release page.
 - Dark theme UI with keyboard zoom support (Cmd/Ctrl +/-/0)
 - Real-time server connectivity status
 - Opens an engine's web administrator in your browser, and shows its version, when the engine serves one (the Web Support plugin)
-- Shows each engine's version beside its name
+- Shows each engine's version
 - Sort by group, name, last connected, or status
 - Java console output viewer
 - Per-connection TLS certificate pinning (trust on first use), for the self-signed certificates these servers usually carry
