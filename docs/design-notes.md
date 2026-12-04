@@ -38,6 +38,11 @@ wrote it. An engine behind a port mapping can advertise a port the operator can'
 the two ports differ, Launcher stops and asks before going on. It compares only ports. Host
 names often differ in setups that work, such as SSH tunnels and port forwards.
 
+The engine version on each server's row comes from the engine's `/api/server/version`, which the
+list's status check asks (added 2026-12-02). Measured on OIE 4.7.0: it answers without a login
+and sets no session cookie. The check asked `/api/system/info` before, which answered 401 and
+set a session cookie on every check. A response that isn't a version number shows nothing.
+
 ## The web admin button
 
 Added 2026-12-01.
@@ -47,7 +52,7 @@ When the server list opens, and on Refresh, Launcher asks each engine for
 JNLP, so a context path or an address that names the JNLP file works. `/oie-webadmin/` is where
 the Web Support plugin installs the web administrator inside the engine, and the web client's
 own server code says its login screen loads that file before sign-in. A 200 whose JSON has a
-`version` shows the button, and "web admin <version>" beside the server's name. Redirects
+`version` shows the button, and the version with a globe on the server's row. Redirects
 aren't followed, because the engine's landing page at `/` answers 200 either way. A web
 administrator run with Node or Docker on its own port can't be found from the engine's address,
 so it isn't looked for.

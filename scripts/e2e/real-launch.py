@@ -18,6 +18,9 @@ WebKitWebDriver, Xvfb and dbus-run-session on PATH. Start the engine first
    prompt.
 4. The launch must end without an error, and the engine's event log must then show a new
    successful Login by admin: the administrator started and logged in.
+5. Before the launch, the connection's row must show the engine's version (the list's status
+   check reads it), matching the `version` attribute of the engine's webstart.jnlp read here
+   directly. After the launch, the row must say "just now".
 
 Writes status.log, events.json, screenshots and the drivers' logs into the run folder, stops
 the display, the app and the administrator, and exits 0 only when every check passed.
@@ -30,6 +33,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -72,6 +76,32 @@ class Engine:
         data = self.call("GET", f"/events?minEventId={min_id}&limit=100")
         found = ((data or {}).get("list") or {}).get("event") or []
         return found if isinstance(found, list) else [found]
+
+
+def jnlp_version(url):
+    """The version attribute of the engine's own webstart.jnlp, to compare with the row."""
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE  # the same test engine as Engine above
+    with urllib.request.urlopen(url.rstrip("/") + "/webstart.jnlp", context=ctx, timeout=60) as r:
+        return ET.fromstring(r.read()).get("version")
+
+
+# The text of a whole row (name, last-connected time, address, versions), or None.
+ROW_TEXT = ("const p = [...document.querySelectorAll('p')].find(e => e.textContent.trim() === arguments[0]);"
+            " const row = p && p.closest('.group');"
+            " return row ? row.textContent.replace(/\\s+/g, ' ').trim() : null;")
+
+
+def row_shows(c, text, timeout=15):
+    """Wait until the row's text contains text; return (found, last row text)."""
+    row, until = None, time.time() + timeout
+    while time.time() < until:
+        row = c.exec(ROW_TEXT, [NAME])
+        if row and text in row:
+            return True, row
+        time.sleep(0.5)
+    return False, row
 
 
 def admin_logins(events):
@@ -140,6 +170,14 @@ def main():
         with open(os.path.join(display, "wd-url.txt"), encoding="utf-8") as f:
             c.new(f.read().strip(), app)
         c.wait(f"//button[@aria-label='Launch {NAME}']", 60)
+        expected = jnlp_version(url)
+        found, row = row_shows(c, expected) if expected else (False, None)
+        if not expected:
+            problems.append("the engine's webstart.jnlp has no version attribute to compare with")
+        elif found:
+            say(f"before the launch the row shows the engine version {expected}: {row!r}")
+        else:
+            problems.append(f"before the launch the row did not show the engine version {expected} (row text: {row!r})")
         c.shot(os.path.join(run, "01-before-launch.png"))
         c.click(f"//button[@aria-label='Launch {NAME}']")
         t0 = time.time()
@@ -179,6 +217,11 @@ def main():
         if outcome != "finished":
             problems.append(f"the launch did not finish cleanly: {outcome}")
         else:
+            found, row = row_shows(c, "just now")
+            if found:
+                say(f"after the launch the row says just now: {row!r}")
+            else:
+                problems.append(f"after the launch the row did not say \"just now\" (row text: {row!r})")
             end = time.time() + 180
             logins = []
             while not logins and time.time() < end:
@@ -210,7 +253,7 @@ def main():
         say(f"FAIL {p}")
     if problems:
         return 1
-    say("PASS: trusted on first use, progress after the prompt, admin logged in to the engine")
+    say("PASS: trusted on first use, progress after the prompt, admin logged in to the engine, row shows the version and the launch")
     return 0
 
 
