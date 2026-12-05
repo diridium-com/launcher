@@ -117,8 +117,10 @@ them start on Ubuntu 22.04, which has glibc 2.35, while a build made on 22.04 ru
 
 ## Expected warnings
 
-- CI's npm audit step prints `allowed:` lines for advisories in packages used only to build
-  the frontend. `build-launcher.yml` lists them, with the date each was checked.
+- `vite build` warns that a chunk is larger than 500 kB. It is the whole Phosphor icon set
+  (about 4.5 MB), which the connection icon picker loads only when it opens
+  (`AdminIconPicker.vue`). The Nuxt build produced the same chunk, byte for byte, without
+  saying so.
 - The upgrade job's two switching cases (a 2.4.0 MSI upgraded with setup.exe, and the
   reverse) report warnings when both versions stay installed. Tauri's installers behave that
   way, and the release notes tell users to upgrade with the installer type they used.

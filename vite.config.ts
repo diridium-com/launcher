@@ -1,0 +1,109 @@
+import { createRequire } from "node:module"
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+import { defineConfig, type Plugin } from "vite"
+import vue from "@vitejs/plugin-vue"
+import tailwindcss from "@tailwindcss/vite"
+
+// Every Phosphor icon the app uses, bundled into the build so it renders
+// offline with no runtime fetch to the Iconify API (which the app's CSP
+// connect-src forbids). A name missing here fails the build rather than
+// rendering nothing; names bound dynamically (option.icon, the sun/moon theme
+// toggles) must be listed by hand.
+const ICONS = [
+  "ph:arrow-clockwise",
+  "ph:caret-down",
+  "ph:caret-right-bold",
+  "ph:check-bold",
+  "ph:circle-half",
+  "ph:circle-notch-bold",
+  "ph:clock",
+  "ph:copy",
+  "ph:download-simple-bold",
+  "ph:floppy-disk",
+  "ph:folders",
+  "ph:globe",
+  "ph:hard-drives",
+  "ph:info",
+  "ph:magnifying-glass",
+  "ph:moon",
+  "ph:pencil-simple",
+  "ph:play-fill",
+  "ph:plus-bold",
+  "ph:question",
+  "ph:shield-check",
+  "ph:sort-ascending",
+  "ph:sun",
+  "ph:terminal-window",
+  "ph:trash",
+  "ph:warning-octagon",
+  "ph:x",
+]
+
+// Serves `virtual:phosphor-icons`: an Iconify collection holding only ICONS,
+// cut from @iconify-json/ph at build time.
+function phosphorIcons(): Plugin {
+  const id = "virtual:phosphor-icons"
+  const resolved = "\0" + id
+  return {
+    name: "phosphor-icons",
+    resolveId: (source) => (source === id ? resolved : null),
+    load(loadId) {
+      if (loadId !== resolved) return null
+      const file = createRequire(import.meta.url).resolve("@iconify-json/ph/icons.json")
+      const all = JSON.parse(readFileSync(file, "utf8"))
+      const icons: Record<string, unknown> = {}
+      const aliases: Record<string, { parent: string }> = {}
+      for (const full of ICONS) {
+        const name = full.replace(/^ph:/, "")
+        if (all.icons[name]) {
+          icons[name] = all.icons[name]
+        } else if (all.aliases?.[name] && all.icons[all.aliases[name].parent]) {
+          aliases[name] = all.aliases[name]
+          icons[all.aliases[name].parent] = all.icons[all.aliases[name].parent]
+        } else {
+          throw new Error(`Phosphor icon not found: ${full}`)
+        }
+      }
+      const subset = { prefix: all.prefix, width: all.width, height: all.height, icons, aliases }
+      return `export default ${JSON.stringify(subset)}`
+    },
+  }
+}
+
+export default defineConfig({
+  plugins: [vue(), tailwindcss(), phosphorIcons()],
+
+  resolve: {
+    alias: { "~": fileURLToPath(new URL("./app", import.meta.url)) },
+  },
+
+  clearScreen: false,
+  envPrefix: ["VITE_", "TAURI_"],
+
+  server: {
+    // tauri.conf.json's devUrl.
+    port: 3000,
+    strictPort: true,
+    host: true,
+  },
+
+  // Where Nuxt wrote it before, so tauri.conf.json's frontendDist and
+  // anything pointing at it keep working.
+  build: {
+    outDir: ".output/public",
+    emptyOutDir: true,
+  },
+
+  // Pre-bundle the Tauri modules so Vite doesn't discover them mid-load and
+  // force a reload (which surfaces as a transient 500 in the webview on the
+  // first dev launch after they were added).
+  optimizeDeps: {
+    include: [
+      "@tauri-apps/api/core",
+      "@tauri-apps/api/webviewWindow",
+      "@tauri-apps/plugin-dialog",
+      "@tauri-apps/plugin-clipboard-manager",
+    ],
+  },
+})

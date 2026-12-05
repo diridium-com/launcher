@@ -1,6 +1,6 @@
 # Launcher
 
-Tauri v2 desktop app for launching and managing integration engine administrator instances. Rust backend + Nuxt 4/Vue 3 frontend. Originally forked from [kayyagari/ballista](https://github.com/kayyagari/ballista).
+Tauri v2 desktop app for launching and managing integration engine administrator instances. Rust backend + Vue 3 frontend built with Vite. Originally forked from [kayyagari/ballista](https://github.com/kayyagari/ballista).
 
 ## Build
 
@@ -24,7 +24,7 @@ cargo test
   - `webstart.rs` — JNLP parsing, jar downloading, Java process launching
   - `tls.rs` — per-connection TLS certificate pinning (trust-on-first-use) and the pinned reqwest client
   - `console.rs` — native console subsystem (streams the admin process stdout/stderr to a Tauri window)
-- `app/` — Nuxt 4 frontend (pages, components, composables, types)
+- `app/` — Vue 3 frontend (pages, components, composables, types; routes in `router.ts`, icons in `icons.ts`, built by `vite.config.ts`)
 
 ## Conventions
 

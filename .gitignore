@@ -1,4 +1,4 @@
-# Nuxt dev/build outputs
+# Build output (vite.config.ts outDir) and leftovers from the old Nuxt build
 .output
 .data
 .nuxt

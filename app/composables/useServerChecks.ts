@@ -1,3 +1,4 @@
+import { reactive } from "vue"
 import type { Connection, WebAdmin } from "~/types"
 import { LandingScreenServerStatus } from "~/enums"
 import { invoke } from "@tauri-apps/api/core"

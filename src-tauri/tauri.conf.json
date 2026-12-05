@@ -1,7 +1,7 @@
 {
   "build": {
     "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run generate",
+    "beforeBuildCommand": "npm run build",
     "frontendDist": "../.output/public",
     "devUrl": "http://localhost:3000"
   },
