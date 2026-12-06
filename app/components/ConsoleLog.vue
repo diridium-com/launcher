@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, nextTick, watch, onMounted } from "vue"
+import { useConsole } from "~/composables/useConsole"
+import { useConsoleTheme } from "~/composables/useConsoleTheme"
 
 const { lines, exited, received, start, clear, copy, save } = useConsole()
 const { theme: consoleTheme, toggle: toggleConsoleTheme } = useConsoleTheme()

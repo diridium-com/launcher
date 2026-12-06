@@ -190,36 +190,13 @@ jobs:
         # on any high or critical advisory not in ALLOWED, on an ALLOWED advisory
         # that is no longer reported, and when npm audit produces no report.
         #
-        # ALLOWED: advisories in packages that only run during the build. None
-        # of their code is in the shipped frontend (.output/public): their string
-        # literals were searched for there, with @tauri-apps/api as the control
-        # (checked 2026-11-05 at 0190879). Once the lockfile picks up a fixed
-        # version, this step fails until its IDs are removed.
-        #   node-forge, via listhen and @nuxt/cli, the Nuxt dev server:
-        #     GHSA-86w9-cpqp-85rv  (2026-10-23, no fixed release then)
-        #     GHSA-5x38-2vff-x55p, GHSA-7wch-p9px-956x, GHSA-8hrf-8g6f-7xwp,
-        #     GHSA-hqq3-7jhf-c5jx, GHSA-jc66-7q78-782g  (2026-11-05)
-        #     GHSA-6qrw-m8cv-hcxf, GHSA-rhr8-3pm8-cq29  (2026-11-10; fixed in
-        #     node-forge 1.4.1 of 2026-10-27; the lockfile still has the 1.4.0
-        #     checked above)
-        #   seroval, via @nuxt/vite-builder, which writes the build manifest:
-        #     GHSA-7rv5-mrxv-xcr9, GHSA-97r2-qh9m-474h, GHSA-wp97-x4hv-qvhp
-        #     (2026-11-05)
-        # (GHSA-vfj7-8cjw-p6xm, braces, was allowed until GitHub withdrew it on
-        # 2026-10-23.)
+        # ALLOWED: advisories accepted for packages that only run during the
+        # build, each with its reason and date. Empty since the frontend moved off
+        # Nuxt (2026-12): every advisory allowed before came in through Nuxt's dev
+        # server (node-forge) or build manifest (seroval), and npm audit of the
+        # new lockfile reported none at any severity.
         env:
-          ALLOWED: >-
-            GHSA-86w9-cpqp-85rv
-            GHSA-5x38-2vff-x55p
-            GHSA-7wch-p9px-956x
-            GHSA-8hrf-8g6f-7xwp
-            GHSA-hqq3-7jhf-c5jx
-            GHSA-jc66-7q78-782g
-            GHSA-6qrw-m8cv-hcxf
-            GHSA-rhr8-3pm8-cq29
-            GHSA-7rv5-mrxv-xcr9
-            GHSA-97r2-qh9m-474h
-            GHSA-wp97-x4hv-qvhp
+          ALLOWED: ""
         run: |
           set -euo pipefail
           report="${RUNNER_TEMP:-/tmp}/npm-audit.json"

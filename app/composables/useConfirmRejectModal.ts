@@ -1,7 +1,7 @@
 // Copyright (c) Diridium Technologies Inc. All rights reserved.
 // Licensed under the MPL-2.0 License. See LICENSE file in the project root.
 
-import { createVNode, render, type Component } from "vue"
+import { createVNode, getCurrentInstance, render, type Component } from "vue"
 import TrustCertModal from "~/components/TrustCertModal.vue"
 import CacheMismatchModal from "~/components/CacheMismatchModal.vue"
 import PortMismatchModal from "~/components/PortMismatchModal.vue"
@@ -10,7 +10,7 @@ import type { CertInfo } from "~/types"
 export function useConfirmRejectModal() {
   // Captured during setup so the imperatively-mounted modal inherits global
   // components (e.g. <icon>) and app plugins, which a bare createVNode lacks.
-  const appContext = useNuxtApp().vueApp._context
+  const appContext = getCurrentInstance()?.appContext ?? null
 
   // Mount a modal component and resolve on confirm/cancel, so callers can
   // `await` it inline inside the launch flow. A modal may pass a value to
