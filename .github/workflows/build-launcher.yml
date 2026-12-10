@@ -141,12 +141,34 @@ jobs:
         with:
           workspaces: "./src-tauri -> target"
 
+      - name: Java for the argument-file test
+        # The admin_args tests start a small Java program the way Launcher starts the
+        # administrator, on every runner. Test only: this JDK never ships. v6.3.0
+        # (2026-11-14) was at least 14 days old on 2026-12-10.
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: zulu
+          java-version: "17.0.17"
+
       - name: Rust tests and lint (ubuntu only)
         if: matrix.platform == 'ubuntu-latest'
         working-directory: src-tauri
         run: |
           cargo test --locked
           cargo clippy --locked -- -D warnings
+
+      - name: Argument-file tests (the other four runners)
+        # The full suite runs on ubuntu-latest above. These are the tests whose code
+        # differs by platform: stdin on macOS and Linux, a file in the Windows code page
+        # on Windows (src-tauri/src/admin_args.rs).
+        # A filter that matches nothing passes with 0 tests, so check the Java test ran.
+        if: matrix.platform != 'ubuntu-latest'
+        working-directory: src-tauri
+        shell: bash
+        run: |
+          cargo test --locked admin_args:: 2>&1 | tee "$RUNNER_TEMP/admin-args-tests.log"
+          grep -qF 'admin_args::tests::hands_java_its_arguments_without_showing_them_in_the_process_list ... ok' \
+            "$RUNNER_TEMP/admin-args-tests.log" || { echo "::error::The argument-file test did not run."; exit 1; }
 
       - name: Install cargo-audit (ubuntu only)
         if: matrix.platform == 'ubuntu-latest'

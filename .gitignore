@@ -37,3 +37,6 @@ certchain.pem
 /installers*/
 /installers*.sha256
 /signed-installers*/
+
+# Python bytecode from running the scripts in scripts/
+__pycache__/

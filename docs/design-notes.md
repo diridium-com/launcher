@@ -84,9 +84,33 @@ which is when the check matters most. The cache saved a few seconds per repeat l
 
 A connection's username and password are optional. When given, they are stored in plain text
 in `~/.launcher/launcher-data.json`. On macOS and Linux, Launcher creates that file readable by
-its owner only and tightens its permissions again on every start. The password reaches the
-administrator on its command line, so it shows in the process list while the administrator
-runs. The connection form warns about both next to the password field.
+its owner only and tightens its permissions again on every start. The connection form says so
+next to the password field.
+
+The administrator accepts a username and password only as arguments, and other local users can
+read a process's arguments: on Linux `/proc/<pid>/cmdline` is readable by everyone, and Windows
+shows them through WMI. With Java 9 and later, Launcher puts every argument after `java` in a
+Java argument file instead (`src-tauri/src/admin_args.rs`), so the process list shows only
+`java @<file>`:
+
+- On macOS and Linux the file is the administrator's standard input (`java @/dev/stdin`), fed
+  through a pipe. Nothing is written to disk.
+- Windows has no `/dev/stdin`, so the arguments go in `admin-args-<random>.args` in
+  `.launcher`, the folder that already holds the saved password. `java.exe` reads the file in
+  the Windows code page, as it reads its command line, so Launcher writes it in that code page.
+  Written as UTF-8, "é" arrived as "Ã©" on code page 1252. A character outside the code page
+  reaches Java as "?", which is also what the command line gave it.
+- The Windows file is deleted when the administrator exits or 30 seconds after the launch.
+  Java reads it within milliseconds of starting; the 30 seconds are for a slow machine or an
+  antivirus scan of `java.exe`. A file left by a launcher that was killed in that time is
+  removed at the next start, once it is two minutes old.
+- Java expands an `@file` only from its command line, not from inside another argument file.
+  So when a connection's JVM Arguments include the user's own `@file`, that option and every
+  JVM option before it stay on the command line, in the same order. They are the heap size and
+  the user's JVM arguments, never the username or password.
+- Java 8 has no argument files, so with Java 8 the password is still on the command line, and
+  the form says that. Launcher reads the version from the `java -version` it already runs
+  before each launch. When that output has no version, the arguments go on the command line.
 
 ## Windows and WebView2
 
@@ -137,7 +161,9 @@ neither should print warnings.
 - There are no frontend unit tests. The real launch in CI (`scripts/e2e/real-launch.py`)
   covers one path through the frontend: a first launch with the certificate prompt.
 - The real launch runs on Linux x64 against OIE 4.7.0 only. Windows and macOS launches, and
-  other engine versions, are checked by hand.
+  other engine versions, are checked by hand. It also checks that the administrator's command
+  line holds no password. On all five CI runners, a unit test starts a small Java program
+  through the same argument-file code and checks the process list and the arguments received.
 - No automated test drives the certificate-changed, port-mismatch or cache-mismatch prompts.
 - No automated test runs the web admin button against a real engine. The check has unit tests
   against a local HTTPS server, and the button was checked by hand against OIE 4.7.0 with and
