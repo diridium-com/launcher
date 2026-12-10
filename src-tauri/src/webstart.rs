@@ -327,10 +327,15 @@ impl WebstartFile {
             .join(separator)
     }
 
+    /// Start the administrator. `java_major` is what `check_java_available` read
+    /// from `java -version`; `argfile_dir` is the launcher folder. Both decide how the
+    /// arguments, saved password included, reach the administrator (admin_args.rs).
     pub fn run(
         &self,
         ce: Arc<ConnectionEntry>,
         console: Option<crate::console::ConsoleSink>,
+        java_major: Option<u32>,
+        argfile_dir: &Path,
     ) -> Result<(), Error> {
         let classpath_separator = if cfg!(windows) { ";" } else { ":" };
         let classpath = self.classpath(classpath_separator);
@@ -358,6 +363,11 @@ impl WebstartFile {
             }
         }
 
+        // The JVM options, then everything else after the java binary. admin_args puts
+        // all but a leading run of JVM options in an argument file where the Java
+        // allows it, so the saved password doesn't show in the process list.
+        let mut jvm_options: Vec<String> = Vec::new();
+
         // The JNLP also declares a heap, as max-heap-size on <j2se>, fed by
         // administrator.maxheapsize in mirth.properties (verified against OIE
         // 4.6.0: administrator.maxheapsize = 512m produced max-heap-size="512m").
@@ -376,24 +386,29 @@ impl WebstartFile {
         // trade.
         let heap = ce.heap_size.trim();
         if !heap.is_empty() {
-            cmd.arg(format!("-Xmx{}", heap));
+            jvm_options.push(format!("-Xmx{}", heap));
         }
 
-        if let Some(args) = ce.java_args.as_deref() {
-            let sanitized = sanitize_vm_args(args);
+        if let Some(java_args) = ce.java_args.as_deref() {
+            let sanitized = sanitize_vm_args(java_args);
             if !sanitized.is_empty() {
-                cmd.args(sanitized.split_whitespace());
+                jvm_options.extend(sanitized.split_whitespace().map(str::to_string));
             }
         }
 
-        cmd.arg("-cp")
-            .arg(classpath)
-            .arg(&self.main_class)
-            .args(build_client_args(
-                &self.args,
-                ce.username.as_deref(),
-                ce.password.as_deref(),
-            ));
+        // JVM options up to a user's own @file stay on the command line: Java doesn't
+        // expand an @file inside another argument file.
+        let mut rest = jvm_options.split_off(crate::admin_args::command_line_prefix_len(&jvm_options));
+        cmd.args(&jvm_options);
+        rest.push("-cp".to_string());
+        rest.push(classpath);
+        rest.push(self.main_class.clone());
+        rest.extend(build_client_args(
+            &self.args,
+            ce.username.as_deref(),
+            ce.password.as_deref(),
+        ));
+        let delivery = crate::admin_args::prepare(&mut cmd, rest, java_major, argfile_dir)?;
 
         if let Some(console) = console {
             // Capture BOTH stdout and stderr. Swing/AWT exceptions from the
@@ -404,7 +419,14 @@ impl WebstartFile {
             #[cfg(windows)]
             cmd.creation_flags(CREATE_NO_WINDOW);
             info!("launching administrator with console (main class {})", self.main_class);
-            let mut child = cmd.spawn()?;
+            let mut child = match cmd.spawn() {
+                Ok(child) => child,
+                Err(e) => {
+                    crate::admin_args::discard(&delivery);
+                    return Err(e.into());
+                }
+            };
+            let exit_notice = crate::admin_args::after_spawn(delivery, &mut child);
 
             let out_reader = child
                 .stdout
@@ -424,6 +446,9 @@ impl WebstartFile {
             let label = console.label;
             std::thread::spawn(move || {
                 let exit = child.wait();
+                if let Some(notice) = exit_notice {
+                    notice.exited();
+                }
                 if let Some(h) = out_reader {
                     let _ = h.join();
                 }
@@ -458,7 +483,22 @@ impl WebstartFile {
             #[cfg(windows)]
             cmd.creation_flags(CREATE_NO_WINDOW);
             info!("launching administrator (main class {})", self.main_class);
-            cmd.spawn()?;
+            let mut child = match cmd.spawn() {
+                Ok(child) => child,
+                Err(e) => {
+                    crate::admin_args::discard(&delivery);
+                    return Err(e.into());
+                }
+            };
+            // Wait on the process, so an exited administrator doesn't stay a zombie on
+            // macOS and Linux, and a Windows argument file goes as soon as it exits.
+            let exit_notice = crate::admin_args::after_spawn(delivery, &mut child);
+            std::thread::spawn(move || {
+                let _ = child.wait();
+                if let Some(notice) = exit_notice {
+                    notice.exited();
+                }
+            });
         }
 
         Ok(())
@@ -467,8 +507,10 @@ impl WebstartFile {
 
 /// Verify the java binary the connection will use is runnable, before doing any
 /// network work. Resolves the same binary as `run()` (the connection's Java Home
-/// if set, otherwise `java` on PATH) and runs a cheap `java -version`.
-pub fn check_java_available(java_home: &str) -> Result<(), Error> {
+/// if set, otherwise `java` on PATH) and runs a cheap `java -version`. Returns
+/// the major version from its output, None when it can't be read; `run()` uses it
+/// to decide whether the arguments can go in an argument file.
+pub fn check_java_available(java_home: &str) -> Result<Option<u32>, Error> {
     let java_home = java_home.trim();
     let java_bin = if java_home.is_empty() {
         PathBuf::from("java")
@@ -482,7 +524,13 @@ pub fn check_java_available(java_home: &str) -> Result<(), Error> {
     cmd.creation_flags(CREATE_NO_WINDOW);
 
     match cmd.output() {
-        Ok(_) => Ok(()),
+        Ok(out) => {
+            // java -version writes to stderr; read both streams in case a build differs.
+            let text = format!("{}{}", String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));
+            let major = crate::admin_args::java_major_version(&text);
+            info!("java -version reports major version {:?}", major);
+            Ok(major)
+        }
         Err(_) => {
             let location = if java_home.is_empty() {
                 "on PATH".to_string()

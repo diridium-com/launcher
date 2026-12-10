@@ -17,6 +17,7 @@ use crate::connection::{ConnectionEntry, ConnectionStore};
 use crate::console::ConsoleRegistry;
 use crate::webstart::{LoadConfig, WebstartFile};
 
+mod admin_args;
 mod connection;
 mod console;
 mod tls;
@@ -51,11 +52,14 @@ async fn launch(id: String, force: bool, ack_port_mismatch: bool, on_progress: C
     let java_ok = tauri::async_runtime::spawn_blocking(move || webstart::check_java_available(&java_home))
         .await
         .map_err(|e| e.to_string())?;
-    if let Err(e) = java_ok {
-        let msg = e.to_string();
-        warn!("{}", msg);
-        return Ok(serde_json::json!({ "code": -1, "msg": msg }).to_string());
-    }
+    let java_major = match java_ok {
+        Ok(major) => major,
+        Err(e) => {
+            let msg = e.to_string();
+            warn!("{}", msg);
+            return Ok(serde_json::json!({ "code": -1, "msg": msg }).to_string());
+        }
+    };
 
     let cache_dir = cs.cache_dir.clone();
     let logs_dir = cs.logs_dir.clone();
@@ -178,7 +182,13 @@ async fn launch(id: String, force: bool, ack_port_mismatch: bool, on_progress: C
         None
     };
 
-    let r = ws.run(ce, console_sink);
+    // The launcher folder: where an administrator argument file goes on Windows.
+    let Some(argfile_dir) = cs.store_path().parent().map(PathBuf::from) else {
+        let msg = format!("no launcher folder found for {}", cs.store_path().display());
+        warn!("{}", msg);
+        return Ok(serde_json::json!({ "code": -1, "msg": msg }).to_string());
+    };
+    let r = ws.run(ce, console_sink, java_major, &argfile_dir);
     if let Err(e) = r {
         let msg = e.to_string();
         warn!("{}", msg);
@@ -426,6 +436,9 @@ fn main() {
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(&launcher_directory, fs::Permissions::from_mode(0o700));
     }
+    // Administrator argument files a killed launcher left behind (Windows only
+    // writes them; see admin_args.rs).
+    admin_args::remove_leftovers(&launcher_directory);
 
     // Migrate from legacy directories if they exist
     let legacy_ballista_dir = home_directory.join(".ballista");
