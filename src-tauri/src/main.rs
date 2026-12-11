@@ -20,6 +20,7 @@ use crate::webstart::{LoadConfig, WebstartFile};
 mod connection;
 mod console;
 mod tls;
+mod webadmin;
 mod webstart;
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -338,6 +339,24 @@ fn set_suppress_port_mismatch(
     cs.set_suppress_port_mismatch(&connection_id, suppress).map_err(|e| e.to_string())
 }
 
+/// The web administrator the engine serves itself (its address and version),
+/// or None when it serves none or can't be reached. Backs the web admin button
+/// and version in the connection list.
+#[tauri::command(rename_all = "snake_case")]
+async fn check_web_admin(
+    id: String,
+    cs: State<'_, ConnectionStore>,
+) -> Result<Option<webadmin::WebAdmin>, String> {
+    let address = cs
+        .get(&id)
+        .ok_or_else(|| format!("connection not found: {}", id))?
+        .address
+        .clone();
+    tauri::async_runtime::spawn_blocking(move || webadmin::find_web_admin(&address))
+    .await
+    .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn get_default_connectionentry(_cs: State<ConnectionStore>) -> Result<serde_json::Value, String> {
     let connection_entry = ConnectionEntry::default();
@@ -442,6 +461,7 @@ fn main() {
             get_launcher_info,
             set_pin,
             set_suppress_port_mismatch,
+            check_web_admin,
             get_connection_icon,
             save_connection_icon,
             console::console_subscribe,
