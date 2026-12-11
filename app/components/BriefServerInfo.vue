@@ -130,7 +130,7 @@ const isAvailable = computed(() => currentStatus.value === LandingScreenServerSt
         data-tooltip-side="left"
         @click.stop="(e: MouseEvent) => { if (e.detail < 2) emit('open-web-admin') }"
         @dblclick.stop
-        class="flex items-center justify-center size-7 rounded-md hover:bg-surface-3 text-text-tertiary hover:text-text-primary transition-all duration-100 hover:cursor-pointer"
+        class="flex items-center justify-center size-7 rounded-md hover:bg-surface-3 text-accent hover:text-accent-hover transition-all duration-100 hover:cursor-pointer"
       >
         <icon name="ph:globe" class="text-sm" />
       </button>
