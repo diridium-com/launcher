@@ -148,18 +148,6 @@ jobs:
           cargo test --locked
           cargo clippy --locked -- -D warnings
 
-      - name: Install cargo-audit (ubuntu only)
-        if: matrix.platform == 'ubuntu-latest'
-        uses: taiki-e/install-action@ab6895351a88b908e96a4697860d4ffea5e57dbe # v2.87.27
-        # 0.22.2 (2026-06-05) was at least 14 days old on 2026-11-09.
-        with:
-          tool: cargo-audit@0.22.2
-
-      - name: Rust security audit (ubuntu only)
-        if: matrix.platform == 'ubuntu-latest'
-        working-directory: src-tauri
-        run: cargo audit
-
       - name: Sync node version and setup cache
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -347,6 +335,44 @@ jobs:
           path: sign-inputs/
           if-no-files-found: error
 
+  # The dependency checks, apart from the builds so they report in minutes: no version
+  # newer than 14 days unless scripts/early-versions.json allows it, and no Rust advisory
+  # in what ships that nobody has reviewed (docs/design-notes.md, "Dependency checks").
+  # The release job waits for it too.
+  dependencies:
+    needs: guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository, with tags
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          # dependency-ages.py compares with the last release tag.
+          fetch-depth: 0
+
+      - name: Rust setup
+        # Same pins as the build job (cargo metadata, for what ships).
+        uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # stable, 2026-10-09
+        with:
+          toolchain: 1.99.1
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@ab6895351a88b908e96a4697860d4ffea5e57dbe # v2.87.27
+        # 0.22.2 (2026-06-05) was at least 14 days old on 2026-11-09.
+        with:
+          tool: cargo-audit@0.22.2
+
+      - name: Tests of the advisory check
+        run: python3 -m unittest discover -s scripts/tests -v
+
+      - name: Rust advisories
+        run: python3 scripts/advisories.py
+
+      - name: Dependency ages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/dependency-ages.py
+
   # Every run: gathers the five builds' files and checks they are exactly the
   # twelve a release gets from this workflow (its two MSIX packages are made by
   # windows-installers.yml), so a branch or PR build tests nearly all of the
@@ -409,7 +435,7 @@ jobs:
   # never go in it.
   release:
     if: ${{ startsWith(github.ref, 'refs/tags/v') }}
-    needs: [guard, collect, upgrade, launch]
+    needs: [guard, collect, upgrade, launch, dependencies]
     # One release job per tag at a time, so two overlapping runs can't both find
     # no draft and create two.
     concurrency:
@@ -766,19 +792,19 @@ jobs:
           retention-days: 7
 
   # Aggregating gate: one stable check to mark as required in branch protection.
-  # Green only if the guard, every build, the file check, the upgrade test and the
-  # real launch succeeded. The release job runs only on tag pushes, so it isn't part
-  # of the gate.
+  # Green only if the guard, every build, the file check, the upgrade test, the real
+  # launch and the dependency checks succeeded. The release job runs only on tag
+  # pushes, so it isn't part of the gate.
   ci-success:
     name: ci-success
-    needs: [guard, build, collect, upgrade, launch]
+    needs: [guard, build, collect, upgrade, launch, dependencies]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Verify the guard, the builds, the file check, the upgrade test and the real launch succeeded
+      - name: Verify the guard, the builds, the file check, the upgrade test, the real launch and the dependency checks succeeded
         run: |
-          if [ "${{ needs.guard.result }}" != "success" ] || [ "${{ needs.build.result }}" != "success" ] || [ "${{ needs.collect.result }}" != "success" ] || [ "${{ needs.upgrade.result }}" != "success" ] || [ "${{ needs.launch.result }}" != "success" ]; then
-            echo "Guard: ${{ needs.guard.result }}, builds: ${{ needs.build.result }}, file check: ${{ needs.collect.result }}, upgrade: ${{ needs.upgrade.result }}, launch: ${{ needs.launch.result }}"
+          if [ "${{ needs.guard.result }}" != "success" ] || [ "${{ needs.build.result }}" != "success" ] || [ "${{ needs.collect.result }}" != "success" ] || [ "${{ needs.upgrade.result }}" != "success" ] || [ "${{ needs.launch.result }}" != "success" ] || [ "${{ needs.dependencies.result }}" != "success" ]; then
+            echo "Guard: ${{ needs.guard.result }}, builds: ${{ needs.build.result }}, file check: ${{ needs.collect.result }}, upgrade: ${{ needs.upgrade.result }}, launch: ${{ needs.launch.result }}, dependencies: ${{ needs.dependencies.result }}"
             exit 1
           fi
-          echo "Guard, builds, file check, upgrade test and real launch succeeded."
+          echo "Guard, builds, file check, upgrade test, real launch and dependency checks succeeded."
