@@ -1,47 +1,34 @@
 import { createRequire } from "node:module"
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { defineConfig, type Plugin } from "vite"
 import vue from "@vitejs/plugin-vue"
 import tailwindcss from "@tailwindcss/vite"
 
-// Every Phosphor icon the app uses, bundled into the build so it renders
-// offline with no runtime fetch to the Iconify API (which the app's CSP
-// connect-src forbids). A name missing here fails the build rather than
-// rendering nothing; names bound dynamically (option.icon, the sun/moon theme
-// toggles) must be listed by hand.
-const ICONS = [
-  "ph:arrow-clockwise",
-  "ph:caret-down",
-  "ph:caret-right-bold",
-  "ph:check-bold",
-  "ph:circle-half",
-  "ph:circle-notch-bold",
-  "ph:clock",
-  "ph:copy",
-  "ph:download-simple-bold",
-  "ph:floppy-disk",
-  "ph:folders",
-  "ph:globe",
-  "ph:hard-drives",
-  "ph:info",
-  "ph:magnifying-glass",
-  "ph:moon",
-  "ph:pencil-simple",
-  "ph:play-fill",
-  "ph:plus-bold",
-  "ph:question",
-  "ph:shield-check",
-  "ph:sort-ascending",
-  "ph:sun",
-  "ph:terminal-window",
-  "ph:trash",
-  "ph:warning-octagon",
-  "ph:x",
-]
+// Every Phosphor icon the app's code names: each "ph:<name>" string in app/, found
+// when the build starts and bundled, so icons render offline with no runtime fetch
+// to the Iconify API (which the app's CSP connect-src forbids). A name the Phosphor
+// set doesn't have fails the build. A name chosen at runtime must still appear in
+// app/ as a whole "ph:<name>" string, as the theme toggle's sun and moon do. In
+// `npm run dev`, restart the dev server after naming a new icon.
+function usedIcons(): string[] {
+  const names = new Set<string>()
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) walk(path)
+      else if (/\.(vue|ts)$/.test(entry.name)) {
+        for (const m of readFileSync(path, "utf8").matchAll(/\bph:[a-z0-9-]+/g)) names.add(m[0])
+      }
+    }
+  }
+  walk(fileURLToPath(new URL("./app", import.meta.url)))
+  return [...names].sort()
+}
 
-// Serves `virtual:phosphor-icons`: an Iconify collection holding only ICONS,
-// cut from @iconify-json/ph at build time.
+// Serves `virtual:phosphor-icons`: an Iconify collection holding only the icons
+// usedIcons() finds, cut from @iconify-json/ph at build time.
 function phosphorIcons(): Plugin {
   const id = "virtual:phosphor-icons"
   const resolved = "\0" + id
@@ -54,7 +41,7 @@ function phosphorIcons(): Plugin {
       const all = JSON.parse(readFileSync(file, "utf8"))
       const icons: Record<string, unknown> = {}
       const aliases: Record<string, { parent: string }> = {}
-      for (const full of ICONS) {
+      for (const full of usedIcons()) {
         const name = full.replace(/^ph:/, "")
         if (all.icons[name]) {
           icons[name] = all.icons[name]
