@@ -49,6 +49,12 @@ tauri-plugin-dialog = "2.6"
 git = "https://github.com/tauri-apps/fix-path-env-rs"
 branch = "dev"
 
+# WideCharToMultiByte and GetACP, to write the administrator's argument file in
+# the Windows code page java.exe reads it in (admin_args.rs). 0.61.2 is already in
+# Cargo.lock through Tauri.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Globalization"] }
+
 [features]
 # this feature is used for production builds or when `devPath` points to the filesystem
 # DO NOT REMOVE!!

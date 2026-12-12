@@ -18,6 +18,9 @@ WebKitWebDriver, Xvfb and dbus-run-session on PATH. Start the engine first
    prompt.
 4. The launch must end without an error, and the engine's event log must then show a new
    successful Login by admin: the administrator started and logged in.
+   While it runs, the administrator's command line (/proc/<pid>/cmdline, which any local user
+   can read) must be `java @/dev/stdin` without the password: Launcher hands the arguments
+   over in a Java argument file (src-tauri/src/admin_args.rs).
 5. Before the launch, the connection's row must show the engine's version (the list's status
    check reads it), matching the `version` attribute of the engine's webstart.jnlp read here
    directly. After the launch, the row must say "just now".
@@ -111,6 +114,28 @@ def admin_logins(events):
         if e.get("name") == "Login" and e.get("outcome") == "SUCCESS" and '"admin"' in attrs:
             out.append(e)
     return out
+
+
+def admin_command_lines(app, java_home):
+    """The command lines of the java processes Launcher (the binary `app`) started."""
+    java = os.path.realpath(os.path.join(java_home, "bin", "java"))
+    app = os.path.realpath(app)
+    found = {}
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            if os.path.realpath(f"/proc/{pid}/exe") != java:
+                continue
+            with open(f"/proc/{pid}/stat", encoding="utf-8") as f:
+                ppid = f.read().rsplit(")", 1)[1].split()[1]
+            if os.path.realpath(f"/proc/{ppid}/exe") != app:
+                continue
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                found[int(pid)] = f.read()
+        except OSError:
+            continue  # gone, or not ours to read
+    return found
 
 
 def seed(home, url, password, java_home):
@@ -233,6 +258,17 @@ def main():
                 say(f"engine event {logins[0]['id']}: Login by admin, {logins[0]['outcome']}, from {logins[0].get('ipAddress')}")
             else:
                 problems.append("no new successful Login by admin in the engine's event log within 3 minutes")
+            admins = admin_command_lines(app, java_home)
+            if not admins:
+                problems.append("no java process started by Launcher was found to check its command line")
+            for pid, raw in admins.items():
+                shown = raw.replace(b"\0", b" ").decode("utf-8", "replace").strip()
+                if password.encode("utf-8") in raw:
+                    problems.append(f"the password is on the administrator's command line (pid {pid})")
+                elif b"@/dev/stdin" not in raw.split(b"\0"):
+                    problems.append(f"the administrator's command line has no @/dev/stdin (pid {pid}): {shown!r}")
+                else:
+                    say(f"administrator pid {pid} command line, no password: {shown!r}")
             # The whole screen, administrator included, when ImageMagick is there (optional evidence).
             try:
                 with open(os.path.join(display, "display.txt"), encoding="utf-8") as f:
@@ -253,7 +289,8 @@ def main():
         say(f"FAIL {p}")
     if problems:
         return 1
-    say("PASS: trusted on first use, progress after the prompt, admin logged in to the engine, row shows the version and the launch")
+    say("PASS: trusted on first use, progress after the prompt, admin logged in to the engine, password not on its "
+        "command line, row shows the version and the launch")
     return 0
 
 

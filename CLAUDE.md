@@ -15,6 +15,7 @@ cd src-tauri
 cargo check
 cargo test
 ```
+`cargo test` needs `JAVA_HOME` set to a JDK 9 or later: one test starts a small Java program through the admin argument-file code.
 
 ## Project Structure
 
@@ -22,6 +23,7 @@ cargo test
   - `main.rs` — Tauri command handlers and app setup
   - `connection.rs` — ConnectionStore, connection persistence, per-connection cert pin storage
   - `webstart.rs` — JNLP parsing, jar downloading, Java process launching
+  - `admin_args.rs` — hands the administrator its arguments (saved password included) in a Java argument file instead of on its command line: stdin on macOS/Linux, a short-lived code-page file in `.launcher` on Windows, the command line for Java 8
   - `tls.rs` — per-connection TLS certificate pinning (trust-on-first-use) and the pinned reqwest client
   - `console.rs` — native console subsystem (streams the admin process stdout/stderr to a Tauri window)
 - `app/` — Vue 3 frontend (pages, components, composables, types; routes in `router.ts`, icons in `icons.ts`, built by `vite.config.ts`)
