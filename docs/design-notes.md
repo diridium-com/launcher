@@ -107,6 +107,43 @@ each installer, so the exe has to be signed before the installers are built arou
 release therefore takes two CI runs and two signing steps. RELEASING.md has the steps and the
 details, including how the NSIS uninstaller gets signed.
 
+## Dependency checks
+
+CI's `dependencies` job runs two checks. `ci-success` and the release job both wait for it.
+
+`scripts/dependency-ages.py` fails on any npm package, Rust crate, pinned action or toolchain
+that is new since the last release and less than 14 days old. The risk is a new release from a
+hijacked maintainer account, and waiting lets others find it first. A fix for a critical or high
+advisory in what ships may be taken early. It then goes in `scripts/early-versions.json` with the
+advisory and the reason, and the release notes say so. An entry that is no longer needed fails
+the check, so it gets removed. On a tag build the script compares with the release before the
+tag. It used to compare the tag with itself and pass without checking anything.
+
+Dependabot's security PRs propose a version as soon as it is published, and GitHub's `cooldown`
+setting doesn't apply to security updates, so the age check fails such a PR until its version is
+14 days old. On 2026-12-11, four of the six open Dependabot PRs had opened with a version younger
+than that. The check prints the date from which everything is old enough. After that date, re-run
+the PR's checks or comment `@dependabot rebase`.
+
+`scripts/advisories.py` reads `cargo audit` and fails only on what needs acting on now: an
+advisory in a crate the app ships that nobody has reviewed. A review is an entry in
+`src-tauri/reviewed-advisories.json` that says why the vulnerable code isn't reached by data from
+outside a trusted engine, or that the owner accepted it. A trusted engine already runs its own
+jars on the user's machine, so a bug only that engine can trigger gives it nothing new. Data from
+anyone else counts: a server reached before its certificate is trusted, or a connection that
+skips the pin. A reviewed advisory passes with a warning that names the fixed version and the day
+it turns 14 days old, and RELEASING.md step 3 takes every fix that is due. An advisory in a crate
+only the build uses never fails. The check counts as shipped everything reachable from the
+launcher through normal dependencies, plus `openssl-src`, whose OpenSSL is compiled into the
+Linux app. That also counts proc macros and the crates they use, which only run at compile time.
+The dependency graph doesn't separate them, and counting them can only ask for a review that
+wasn't needed.
+
+Plain `cargo audit` failed the Linux build on every advisory the day it was published, while the
+fixed version was still too young to take, so the build stayed red for about two weeks each
+time. The npm audit step in the build job is unchanged: it fails on high and critical advisories
+that aren't on its allow list.
+
 ## Linux builds
 
 The Linux packages are built on GitHub's `ubuntu-latest` runner (Ubuntu 26.04 at the time of
@@ -126,6 +163,8 @@ them start on Ubuntu 22.04, which has glibc 2.35, while a build made on 22.04 ru
   its `stable` pin, and dates it by its commit instead.
 - On a Linux VM without hardware OpenGL, Launcher prints
   `libEGL warning: DRI2: failed to authenticate` at start. The app still works.
+- The `dependencies` job prints a warning for each reviewed Rust advisory, with the day its fix
+  is due, and lists cargo audit's unmaintained, unsound and yanked crates. None of these fail it.
 
 Clippy runs with warnings as errors, and `oxlint` fails the build on any frontend warning, so
 neither should print warnings.
@@ -144,3 +183,8 @@ neither should print warnings.
   is being prepared (`test-windows-installers.yml`). Every build runs the upgrade test from
   the latest published release.
 - The Linux packages are not installed on other distributions.
+- `scripts/tests/`, run by the `dependencies` job, covers the decisions in
+  `scripts/advisories.py` and `scripts/dependency-ages.py` without the network: version
+  requirements, what ships, each outcome of the advisory check, the early-versions list, and
+  which release a tag build is compared with. The crates.io, npm and GitHub lookups themselves
+  have no tests; the job runs them on every push.

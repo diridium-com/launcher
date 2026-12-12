@@ -4,8 +4,10 @@ each one is, for the release rule that a new version must be at least 14 days
 old (unless it fixes a critical or high advisory in what ships, which the
 release notes then say).
 
-It compares two git refs, by default the latest v* tag and HEAD, and looks up
-the publish date of every version that is new at the second ref:
+It compares two git refs, by default the last v* tag before HEAD and HEAD, and
+looks up the publish date of every version that is new at the second ref. "Before"
+matters on a tag build: the tag itself is the release being checked, so the
+comparison starts from the release before it.
 
   - npm packages in package-lock.json (registry.npmjs.org)
   - Rust crates in src-tauri/Cargo.lock (crates.io, one request a second as its
@@ -33,9 +35,15 @@ Read-only: git and HTTPS GETs, nothing else. Run from the repo root:
     python3 scripts/dependency-ages.py
     python3 scripts/dependency-ages.py --since v2.4.0 --until master --at 2026-11-04
 
-Exit status: 0 when everything new is old enough, 1 when something is too young,
-2 when a lookup failed or a version couldn't be dated, 3 when the refs can't be
-resolved. Anything but 0 is never read as a pass.
+A version taken early under the exception (a fix for a critical or high advisory
+in the app as shipped) goes in scripts/early-versions.json, keyed as this script
+labels it ("crate cookie 0.18.4"), with the advisory and the reason. It is then
+reported as EARLY instead of too young. An entry that no longer matches a version
+too young to pass counts as too young itself, so it gets removed.
+
+Exit status: 0 when everything new is old enough, 1 when something is too young
+or an early-versions entry is stale, 2 when a lookup failed or a version couldn't
+be dated, 3 when the refs can't be resolved. Anything but 0 is never read as a pass.
 """
 import argparse
 import datetime as dt
@@ -53,6 +61,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 UA = {"User-Agent": "launcher dependency-ages (github.com/diridium-com/launcher)"}
+EARLY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "early-versions.json")
 SHA = re.compile(r"^[0-9a-f]{40}$")
 WARNINGS = []  # appended from worker threads; list.append is atomic in CPython
 
@@ -243,21 +252,57 @@ def date_all(items, lookup, parallel=True):
     return out
 
 
+def last_release(until):
+    """The last v* tag before until: on a tag build the tag is the release being checked, so the
+    comparison starts from the one before it. Falls back to a tag on until itself (a first release
+    has nothing before it), then to ""."""
+    return (git("describe", "--tags", "--abbrev=0", "--match", "v*", f"{until}^")
+            or git("describe", "--tags", "--abbrev=0", "--match", "v*", until) or "").strip()
+
+
+def load_early(path):
+    """scripts/early-versions.json, checked: each key "kind name version", each entry with advisory
+    and reason. Raises OSError or ValueError."""
+    with open(path, encoding="utf-8") as f:
+        early = json.load(f)
+    if not isinstance(early, dict):
+        raise ValueError("the file must hold one JSON object")
+    for label, entry in early.items():
+        if not (re.fullmatch(r"(npm|crate|action|node|rust|jsign|nuget) \S+ \S+", label)
+                and isinstance(entry, dict) and entry.get("advisory") and entry.get("reason")):
+            raise ValueError(f"{label!r}: needs a 'kind name version' key, advisory and reason")
+    return early
+
+
+def apply_early(young, early):
+    """Split the too-young versions, (published, label, age) tuples, into those still too young and
+    those early-versions.json allows; and list the entries that match no too-young version."""
+    taken = [y for y in young if y[1] in early]
+    left = [y for y in young if y[1] not in early]
+    stale = sorted(set(early) - {label for _, label, _ in taken})
+    return left, taken, stale
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--since", help="ref of the last release (default: latest v* tag)")
+    p.add_argument("--since", help="ref of the last release (default: the last v* tag before --until)")
     p.add_argument("--until", default="HEAD", help="ref being released (default: HEAD)")
     p.add_argument("--days", type=int, default=14, help="minimum age in days (default: 14)")
     p.add_argument("--at", help="judge ages at 00:00 UTC on this date, YYYY-MM-DD (default: now)")
     a = p.parse_args()
 
-    since = a.since or (git("describe", "--tags", "--abbrev=0", "--match", "v*", a.until) or "").strip()
+    since = a.since or last_release(a.until)
     if not since or git("rev-parse", "--verify", "--quiet", since) is None:
         print(f"cannot resolve the last release ref ({since or 'no v* tag found'}); pass --since", file=sys.stderr)
         sys.exit(3)
     at = (dt.datetime.strptime(a.at, "%Y-%m-%d").replace(tzinfo=dt.timezone.utc)
           if a.at else dt.datetime.now(dt.timezone.utc))
     print(f"New since {since} at {a.until}, judged at {at:%Y-%m-%d %H:%M} UTC, minimum {a.days} days")
+    try:
+        early = load_early(EARLY)
+    except (OSError, ValueError) as e:
+        print(f"cannot read {EARLY}: {e}", file=sys.stderr)
+        sys.exit(2)
 
     young, errors, unchecked, newest = [], [], [], None
     node_index = None
@@ -297,6 +342,12 @@ def main():
             if age < a.days:
                 young.append((published, label, age))
 
+    young, taken_early, stale = apply_early(young, early)
+    for published, label, age in sorted(taken_early):
+        print(f"  EARLY      {published:%Y-%m-%d}  {age:5.1f} days  {label}: {early[label]['advisory']}, "
+              f"{early[label]['reason']}")
+    for label in stale:
+        print(f"  STALE      {label} is in {os.path.basename(EARLY)} but not a version too young to pass: remove it")
     for published, label, age in sorted(young):
         print(f"  TOO YOUNG  {published:%Y-%m-%d}  {age:5.1f} days  {label}")
     for line in unchecked:
@@ -308,8 +359,9 @@ def main():
     if newest:
         ok_from = newest + dt.timedelta(days=a.days)
         print(f"Everything dated is at least {a.days} days old from {ok_from:%Y-%m-%d %H:%M} UTC.")
-    print(f"{len(young)} too young, {len(unchecked)} unchecked, {len(errors)} lookup errors.")
-    sys.exit(2 if errors or unchecked else 1 if young else 0)
+    print(f"{len(young)} too young, {len(taken_early)} early, {len(stale)} stale early entries, "
+          f"{len(unchecked)} unchecked, {len(errors)} lookup errors.")
+    sys.exit(2 if errors or unchecked else 1 if young or stale else 0)
 
 
 if __name__ == "__main__":
