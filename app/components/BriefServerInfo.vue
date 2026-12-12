@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { LandingScreenServerStatus } from "~/enums"
+import { ref, computed, watch } from "vue"
 import type { Connection, WebAdmin } from "~/types"
 import { invoke } from "@tauri-apps/api/core"
 

@@ -1,9 +1,15 @@
 <script setup lang="ts">
+import { ref, watch, onMounted, onBeforeUnmount } from "vue"
+import { useRoute, useRouter } from "vue-router"
 import type { Connection } from "~/types"
+import AdminIconPicker from "~/components/AdminIconPicker.vue"
+import ConnectionInput from "~/components/ConnectionInput.vue"
+import InsertableDropdown from "~/components/InsertableDropdown.vue"
 import { invoke } from "@tauri-apps/api/core"
 import { ask } from "@tauri-apps/plugin-dialog"
 
 const route = useRoute()
+const router = useRouter()
 const connectionId = route.params.id
 
 const isNewConnection = connectionId === "new-connection"
@@ -89,7 +95,7 @@ const errorMessage = ref<string | null>(null)
 const handleSave = async () => {
   try {
     await invoke("save", { ce: JSON.stringify(server.value) })
-    navigateTo("/")
+    router.push("/")
   } catch (e) {
     errorMessage.value = `Save failed: ${e}`
   }
@@ -103,7 +109,7 @@ const handleCancel = async () => {
     )
     if (!confirmed) return
   }
-  navigateTo("/")
+  router.push("/")
 }
 
 // Escape mirrors the Cancel button, including its unsaved-changes prompt.
@@ -132,7 +138,7 @@ const handleDelete = async () => {
 
   try {
     await invoke("delete", { id: server.value.id })
-    navigateTo("/")
+    router.push("/")
   } catch (e) {
     errorMessage.value = `Delete failed: ${e}`
   }

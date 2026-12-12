@@ -1,11 +1,19 @@
 <script setup lang="ts">
+import { ref, reactive, computed, watch, onMounted, nextTick } from "vue"
+import { useRouter } from "vue-router"
 import type { Connection, CertInfo } from "~/types"
+import BriefServerInfo from "~/components/BriefServerInfo.vue"
+import { useConfirmRejectModal } from "~/composables/useConfirmRejectModal"
+import { useServerChecks } from "~/composables/useServerChecks"
+import { useTheme } from "~/composables/useTheme"
 import { LandingScreenServerStatus } from "~/enums"
 import { Channel, invoke } from "@tauri-apps/api/core"
 import { ask, open } from "@tauri-apps/plugin-dialog"
 import { open as shellOpen } from "@tauri-apps/plugin-shell"
 
 type SortMode = "group" | "name" | "lastConnected" | "status"
+
+const router = useRouter()
 
 const isLoading = ref<boolean>(false)
 const progressMessage = ref<string>("Connecting...")
@@ -219,7 +227,7 @@ const launchServer = async (connection: Connection) => {
 }
 
 const openSettings = (server: Connection) =>
-  navigateTo(`/connections/${server.id}`)
+  router.push(`/connections/${server.id}`)
 
 const importConnections = async () => {
   const proceed = await ask(
@@ -293,7 +301,7 @@ const deselectAll = () => {
       <div class="flex items-center gap-2">
         <button
           class="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md bg-accent text-white hover:bg-accent-hover hover:cursor-pointer transition-colors duration-100"
-          @click="navigateTo('/connections/new-connection')"
+          @click="router.push('/connections/new-connection')"
         >
           <icon name="ph:plus-bold" class="text-xs" />
           Add
@@ -408,7 +416,7 @@ const deselectAll = () => {
         <p class="text-sm text-text-tertiary mt-1">Add a connection to get started.</p>
         <button
           class="mt-4 flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md bg-accent text-white hover:bg-accent-hover hover:cursor-pointer transition-colors duration-100"
-          @click="navigateTo('/connections/new-connection')"
+          @click="router.push('/connections/new-connection')"
         >
           <icon name="ph:plus-bold" class="text-xs" />
           Add Server

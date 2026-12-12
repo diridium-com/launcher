@@ -4,35 +4,35 @@
   "version": "2.4.1",
   "type": "module",
   "scripts": {
-    "dev": "nuxi dev",
-    "build": "nuxt build",
-    "generate": "nuxt generate",
-    "preview": "nuxt preview",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
     "tauri": "tauri",
-    "lint": "oxlint --deny-warnings app nuxt.config.ts"
+    "lint": "oxlint --deny-warnings app vite.config.ts"
   },
   "engines": {
     "node": ">=22.0.0"
   },
   "dependencies": {
+    "@iconify/vue": "5.0.1",
     "@tailwindcss/vite": "^4.2.1",
     "@tauri-apps/api": "^2.12.4",
     "@tauri-apps/plugin-clipboard-manager": "2.5.0",
     "@tauri-apps/plugin-dialog": "^2.8.3",
     "@tauri-apps/plugin-http": "2.8.3",
     "@tauri-apps/plugin-shell": "2.5.0",
-    "nuxt": "^4.3.1",
     "tailwindcss": "^4.2.1",
-    "vue": "^3.5.29"
+    "vue": "^3.5.29",
+    "vue-router": "5.2.0"
   },
   "devDependencies": {
     "@iconify-json/ph": "^1.2.2",
-    "@nuxt/icon": "^2.2.1",
     "@tauri-apps/cli": "^2.12.4",
     "@types/node": "^22.17.2",
     "@vitejs/plugin-vue": "^6.0.4",
     "oxlint": "^1.50.0",
     "prettier": "3.8.1",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vite": "8.3.5"
   }
 }

@@ -357,6 +357,16 @@ async fn check_web_admin(
     .map_err(|e| e.to_string())
 }
 
+/// The engine's base address for a saved address, resolved the way launch
+/// resolves it (split_jnlp_url): the connection list's status check asks
+/// `<base>/api/server/version`.
+#[tauri::command(rename_all = "snake_case")]
+fn engine_base(address: String) -> Result<String, String> {
+    webstart::split_jnlp_url(&address)
+        .map(|(_, base)| base)
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn get_default_connectionentry(_cs: State<ConnectionStore>) -> Result<serde_json::Value, String> {
     let connection_entry = ConnectionEntry::default();
@@ -462,6 +472,7 @@ fn main() {
             set_pin,
             set_suppress_port_mismatch,
             check_web_admin,
+            engine_base,
             get_connection_icon,
             save_connection_icon,
             console::console_subscribe,

@@ -1,14 +1,30 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Launcher</title>
+    <script>
+      // Apply the correct theme before first paint to avoid a flash. Console
+      // windows have their own theme (launcher-console-theme, falling back to
+      // the shared theme); every other window uses the shared theme. The
+      // window label is read from Tauri's internals, which are injected
+      // before this script runs. Must mirror useConsoleTheme/useTheme.
+      (function () {
+        try {
+          var m = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.metadata
+          var label = (m && m.currentWebview && m.currentWebview.label) ||
+                      (m && m.currentWindow && m.currentWindow.label) || ""
+          var isConsole = label.indexOf("console-") === 0
+          var t = localStorage.getItem(isConsole ? "launcher-console-theme" : "launcher-theme")
+          if (isConsole && !t) t = localStorage.getItem("launcher-theme")
+          document.documentElement.setAttribute("data-theme", t === "light" ? "light" : "dark")
+        } catch (e) {}
+      })()
+    </script>
   </head>
-
   <body>
     <div id="app"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/app/main.ts"></script>
   </body>
 </html>
