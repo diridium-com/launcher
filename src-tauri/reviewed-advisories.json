@@ -1,0 +1,17 @@
+{
+  "RUSTSEC-2026-0659": {
+    "crate": "serde_json",
+    "reviewed": "2026-12-11",
+    "reason": "Needs JSON parsed straight into a map with bool keys. The launcher parses JSON only into ConnectionEntry, Vec<ConnectionEntry> and HashMap<String, ConnectionEntry> (connection.rs, main.rs), with no bool-keyed map anywhere in src-tauri/src; Tauri parses its IPC messages, which come from the launcher's own frontend. Not reached by data from outside a trusted engine."
+  },
+  "RUSTSEC-2026-0649": {
+    "crate": "serde_json",
+    "reviewed": "2026-12-11",
+    "reason": "Needs a RawValue deserialized from a serde_json Map holding untrusted data. The launcher never uses RawValue; serde_json's raw_value feature is on because Tauri (and its serialize-to-javascript) enable it for IPC, whose messages come from the launcher's own frontend. Not reached by data from outside a trusted engine."
+  },
+  "RUSTSEC-2026-0650": {
+    "crate": "serde_json",
+    "reviewed": "2026-12-11",
+    "reason": "Needs a serde_json Value parsed from crafted input; the stack overflow aborts the process. On master the launcher parses no Value from outside data: its own parses are typed (the connection store, an import file the user picks, the edit form). PR #65 adds webadmin.rs, which parses the engine's /oie-webadmin/webadmin/config.json into a Value over a connection without certificate pinning, so someone on the network path could crash the launcher. The owner accepted that on 2026-12-10 until serde_json 1.0.157 is 14 days old (2026-12-21)."
+  }
+}
