@@ -63,6 +63,7 @@ export default defineNuxtConfig({
         "ph:download-simple-bold",
         "ph:floppy-disk",
         "ph:folders",
+        "ph:globe",
         "ph:hard-drives",
         "ph:info",
         "ph:magnifying-glass",

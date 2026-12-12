@@ -167,6 +167,16 @@ input, textarea {
   opacity: 1;
 }
 
+/* Beside the element instead of above it, for buttons inside the scrolling
+   server list, whose top edge would clip a tooltip on the first row. */
+[data-tooltip][data-tooltip-side="left"]::after {
+  bottom: auto;
+  left: auto;
+  right: calc(100% + 6px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
 /* ─── Status Bar Progress ─── */
 @keyframes statusSlide {
   0% { transform: translateX(-100%); }

@@ -852,7 +852,7 @@ fn get_dir_from_path(p: &str) -> &str {
 /// Using the address as given also means a server that serves its JNLP from a
 /// non-default path is supported, which is why this honours the address instead
 /// of stripping the file name off and re-appending the default.
-fn split_jnlp_url(address: &str) -> Result<(String, String), Error> {
+pub(crate) fn split_jnlp_url(address: &str) -> Result<(String, String), Error> {
     let normalized = normalize_url(address)?;
     // Detect on the parsed path, not the whole string: a host that happens to
     // end in ".jnlp" has no path and must not be mistaken for a file name.
