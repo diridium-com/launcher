@@ -28,17 +28,23 @@ job only downloads the draft's files.
 
 2. **Open a PR** with the bump, let CI go green, and merge to `master`.
 
-3. **Check dependency ages.** Every dependency version that is new since the
-   last release must be at least 14 days old. The exception is a version that
-   fixes a critical or high advisory in the app as shipped. In that case the
-   release notes say so.
+3. **Check dependency ages and advisories.** Every dependency version that is
+   new since the last release must be at least 14 days old. The exception is a
+   version that fixes a critical or high advisory in the app as shipped. It goes
+   in `scripts/early-versions.json` with the advisory and the reason, and the
+   release notes say so. CI's `dependencies` job runs both checks on every push,
+   and the tag's release job waits for it. Before tagging, also take every Rust
+   advisory fix that `scripts/advisories.py` reports as due, in its own PR.
 
    ```
    git checkout master && git pull
    python3 scripts/dependency-ages.py
+   python3 scripts/advisories.py
    ```
 
-   It compares the latest `v*` tag with `HEAD`: npm packages, Rust crates,
+   `advisories.py` needs cargo-audit 0.22.2 (`cargo install cargo-audit
+   --version 0.22.2 --locked`). `dependency-ages.py` compares the last `v*` tag
+   before `HEAD` with `HEAD`: npm packages, Rust crates,
    pinned GitHub actions (dated by their GitHub release), the CI Node and Rust
    versions, jsign and the NuGet build tools. The NSIS and WiX the Tauri CLI
    downloads come with the CLI's version, which the npm check covers. It exits
