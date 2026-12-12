@@ -184,7 +184,6 @@ jobs:
         # (checked 2026-11-05 at 0190879). Once the lockfile picks up a fixed
         # version, this step fails until its IDs are removed.
         #   node-forge, via listhen and @nuxt/cli, the Nuxt dev server:
-        #     GHSA-86w9-cpqp-85rv  (2026-10-23, no fixed release then)
         #     GHSA-5x38-2vff-x55p, GHSA-7wch-p9px-956x, GHSA-8hrf-8g6f-7xwp,
         #     GHSA-hqq3-7jhf-c5jx, GHSA-jc66-7q78-782g  (2026-11-05)
         #     GHSA-6qrw-m8cv-hcxf, GHSA-rhr8-3pm8-cq29  (2026-11-10; fixed in
@@ -193,11 +192,28 @@ jobs:
         #   seroval, via @nuxt/vite-builder, which writes the build manifest:
         #     GHSA-7rv5-mrxv-xcr9, GHSA-97r2-qh9m-474h, GHSA-wp97-x4hv-qvhp
         #     (2026-11-05)
+        #   Found when the Rust audit stopped ending the build first (2026-12-12),
+        #   all in Nuxt's build and dev tooling (npm ls --package-lock-only):
+        #   tar, via nitropack, @vercel/nft and @mapbox/node-pre-gyp:
+        #     GHSA-25mm-r35j-6hgm, GHSA-343g-5v7x-x325, GHSA-3wwj-8j6r-q339,
+        #     GHSA-4pf9-5fpx-xmr6, GHSA-5qxq-cgm8-6j7r, GHSA-6wwr-g865-f46r,
+        #     GHSA-72fp-85cc-g945, GHSA-7c32-79xj-j3jp, GHSA-9239-v992-p74f,
+        #     GHSA-98v3-7xjr-fg83, GHSA-9hmx-4f52-v64x, GHSA-ffhw-4r4q-5cwv,
+        #     GHSA-gvrf-jx37-rjv5, GHSA-hqgx-p3r3-2cfg, GHSA-jmj2-9c5q-vw73,
+        #     GHSA-mhqm-9wj8-w7r4, GHSA-mpg7-vg3p-wc3m, GHSA-ph3c-p786-j4rp,
+        #     GHSA-qv2w-fc3h-pm27, GHSA-rgjp-p5j7-w36x, GHSA-wpwg-r92p-fjjh,
+        #     GHSA-xm6h-2993-3ch9
+        #   cross-spawn, via nitropack's archiver and glob, and @nuxt/icon's devtools kit:
+        #     GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f
+        #   ws, via @nuxt/devtools:
+        #     GHSA-37g9-w4hg-h9qr
+        #   node-forge, via listhen and @nuxt/cli:
+        #     GHSA-2g46-22mc-6gwp
+        #   The Vite frontend (PR #68) has none of these packages.
         # (GHSA-vfj7-8cjw-p6xm, braces, was allowed until GitHub withdrew it on
         # 2026-10-23.)
         env:
           ALLOWED: >-
-            GHSA-86w9-cpqp-85rv
             GHSA-5x38-2vff-x55p
             GHSA-7wch-p9px-956x
             GHSA-8hrf-8g6f-7xwp
@@ -208,6 +224,33 @@ jobs:
             GHSA-7rv5-mrxv-xcr9
             GHSA-97r2-qh9m-474h
             GHSA-wp97-x4hv-qvhp
+            GHSA-25mm-r35j-6hgm
+            GHSA-343g-5v7x-x325
+            GHSA-3wwj-8j6r-q339
+            GHSA-4pf9-5fpx-xmr6
+            GHSA-5qxq-cgm8-6j7r
+            GHSA-6wwr-g865-f46r
+            GHSA-72fp-85cc-g945
+            GHSA-7c32-79xj-j3jp
+            GHSA-9239-v992-p74f
+            GHSA-98v3-7xjr-fg83
+            GHSA-9hmx-4f52-v64x
+            GHSA-ffhw-4r4q-5cwv
+            GHSA-gvrf-jx37-rjv5
+            GHSA-hqgx-p3r3-2cfg
+            GHSA-jmj2-9c5q-vw73
+            GHSA-mhqm-9wj8-w7r4
+            GHSA-mpg7-vg3p-wc3m
+            GHSA-ph3c-p786-j4rp
+            GHSA-qv2w-fc3h-pm27
+            GHSA-rgjp-p5j7-w36x
+            GHSA-wpwg-r92p-fjjh
+            GHSA-xm6h-2993-3ch9
+            GHSA-ghv9-86vm-4v8m
+            GHSA-m6qr-m48x-3xhh
+            GHSA-w3gc-668g-rf8f
+            GHSA-37g9-w4hg-h9qr
+            GHSA-2g46-22mc-6gwp
         run: |
           set -euo pipefail
           report="${RUNNER_TEMP:-/tmp}/npm-audit.json"
