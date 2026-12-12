@@ -148,18 +148,6 @@ jobs:
           cargo test --locked
           cargo clippy --locked -- -D warnings
 
-      - name: Install cargo-audit (ubuntu only)
-        if: matrix.platform == 'ubuntu-latest'
-        uses: taiki-e/install-action@ab6895351a88b908e96a4697860d4ffea5e57dbe # v2.87.27
-        # 0.22.2 (2026-06-05) was at least 14 days old on 2026-11-09.
-        with:
-          tool: cargo-audit@0.22.2
-
-      - name: Rust security audit (ubuntu only)
-        if: matrix.platform == 'ubuntu-latest'
-        working-directory: src-tauri
-        run: cargo audit
-
       - name: Sync node version and setup cache
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -196,7 +184,6 @@ jobs:
         # (checked 2026-11-05 at 0190879). Once the lockfile picks up a fixed
         # version, this step fails until its IDs are removed.
         #   node-forge, via listhen and @nuxt/cli, the Nuxt dev server:
-        #     GHSA-86w9-cpqp-85rv  (2026-10-23, no fixed release then)
         #     GHSA-5x38-2vff-x55p, GHSA-7wch-p9px-956x, GHSA-8hrf-8g6f-7xwp,
         #     GHSA-hqq3-7jhf-c5jx, GHSA-jc66-7q78-782g  (2026-11-05)
         #     GHSA-6qrw-m8cv-hcxf, GHSA-rhr8-3pm8-cq29  (2026-11-10; fixed in
@@ -205,11 +192,28 @@ jobs:
         #   seroval, via @nuxt/vite-builder, which writes the build manifest:
         #     GHSA-7rv5-mrxv-xcr9, GHSA-97r2-qh9m-474h, GHSA-wp97-x4hv-qvhp
         #     (2026-11-05)
+        #   Found when the Rust audit stopped ending the build first (2026-12-12),
+        #   all in Nuxt's build and dev tooling (npm ls --package-lock-only):
+        #   tar, via nitropack, @vercel/nft and @mapbox/node-pre-gyp:
+        #     GHSA-25mm-r35j-6hgm, GHSA-343g-5v7x-x325, GHSA-3wwj-8j6r-q339,
+        #     GHSA-4pf9-5fpx-xmr6, GHSA-5qxq-cgm8-6j7r, GHSA-6wwr-g865-f46r,
+        #     GHSA-72fp-85cc-g945, GHSA-7c32-79xj-j3jp, GHSA-9239-v992-p74f,
+        #     GHSA-98v3-7xjr-fg83, GHSA-9hmx-4f52-v64x, GHSA-ffhw-4r4q-5cwv,
+        #     GHSA-gvrf-jx37-rjv5, GHSA-hqgx-p3r3-2cfg, GHSA-jmj2-9c5q-vw73,
+        #     GHSA-mhqm-9wj8-w7r4, GHSA-mpg7-vg3p-wc3m, GHSA-ph3c-p786-j4rp,
+        #     GHSA-qv2w-fc3h-pm27, GHSA-rgjp-p5j7-w36x, GHSA-wpwg-r92p-fjjh,
+        #     GHSA-xm6h-2993-3ch9
+        #   cross-spawn, via nitropack's archiver and glob, and @nuxt/icon's devtools kit:
+        #     GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f
+        #   ws, via @nuxt/devtools:
+        #     GHSA-37g9-w4hg-h9qr
+        #   node-forge, via listhen and @nuxt/cli:
+        #     GHSA-2g46-22mc-6gwp
+        #   The Vite frontend (PR #68) has none of these packages.
         # (GHSA-vfj7-8cjw-p6xm, braces, was allowed until GitHub withdrew it on
         # 2026-10-23.)
         env:
           ALLOWED: >-
-            GHSA-86w9-cpqp-85rv
             GHSA-5x38-2vff-x55p
             GHSA-7wch-p9px-956x
             GHSA-8hrf-8g6f-7xwp
@@ -220,6 +224,33 @@ jobs:
             GHSA-7rv5-mrxv-xcr9
             GHSA-97r2-qh9m-474h
             GHSA-wp97-x4hv-qvhp
+            GHSA-25mm-r35j-6hgm
+            GHSA-343g-5v7x-x325
+            GHSA-3wwj-8j6r-q339
+            GHSA-4pf9-5fpx-xmr6
+            GHSA-5qxq-cgm8-6j7r
+            GHSA-6wwr-g865-f46r
+            GHSA-72fp-85cc-g945
+            GHSA-7c32-79xj-j3jp
+            GHSA-9239-v992-p74f
+            GHSA-98v3-7xjr-fg83
+            GHSA-9hmx-4f52-v64x
+            GHSA-ffhw-4r4q-5cwv
+            GHSA-gvrf-jx37-rjv5
+            GHSA-hqgx-p3r3-2cfg
+            GHSA-jmj2-9c5q-vw73
+            GHSA-mhqm-9wj8-w7r4
+            GHSA-mpg7-vg3p-wc3m
+            GHSA-ph3c-p786-j4rp
+            GHSA-qv2w-fc3h-pm27
+            GHSA-rgjp-p5j7-w36x
+            GHSA-wpwg-r92p-fjjh
+            GHSA-xm6h-2993-3ch9
+            GHSA-ghv9-86vm-4v8m
+            GHSA-m6qr-m48x-3xhh
+            GHSA-w3gc-668g-rf8f
+            GHSA-37g9-w4hg-h9qr
+            GHSA-2g46-22mc-6gwp
         run: |
           set -euo pipefail
           report="${RUNNER_TEMP:-/tmp}/npm-audit.json"
@@ -347,6 +378,44 @@ jobs:
           path: sign-inputs/
           if-no-files-found: error
 
+  # The dependency checks, apart from the builds so they report in minutes: no version
+  # newer than 14 days unless scripts/early-versions.json allows it, and no Rust advisory
+  # in what ships that nobody has reviewed (docs/design-notes.md, "Dependency checks").
+  # The release job waits for it too.
+  dependencies:
+    needs: guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository, with tags
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          # dependency-ages.py compares with the last release tag.
+          fetch-depth: 0
+
+      - name: Rust setup
+        # Same pins as the build job (cargo metadata, for what ships).
+        uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # stable, 2026-10-09
+        with:
+          toolchain: 1.99.1
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@ab6895351a88b908e96a4697860d4ffea5e57dbe # v2.87.27
+        # 0.22.2 (2026-06-05) was at least 14 days old on 2026-11-09.
+        with:
+          tool: cargo-audit@0.22.2
+
+      - name: Tests of the advisory check
+        run: python3 -m unittest discover -s scripts/tests -v
+
+      - name: Rust advisories
+        run: python3 scripts/advisories.py
+
+      - name: Dependency ages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/dependency-ages.py
+
   # Every run: gathers the five builds' files and checks they are exactly the
   # twelve a release gets from this workflow (its two MSIX packages are made by
   # windows-installers.yml), so a branch or PR build tests nearly all of the
@@ -409,7 +478,7 @@ jobs:
   # never go in it.
   release:
     if: ${{ startsWith(github.ref, 'refs/tags/v') }}
-    needs: [guard, collect, upgrade, launch]
+    needs: [guard, collect, upgrade, launch, dependencies]
     # One release job per tag at a time, so two overlapping runs can't both find
     # no draft and create two.
     concurrency:
@@ -766,19 +835,19 @@ jobs:
           retention-days: 7
 
   # Aggregating gate: one stable check to mark as required in branch protection.
-  # Green only if the guard, every build, the file check, the upgrade test and the
-  # real launch succeeded. The release job runs only on tag pushes, so it isn't part
-  # of the gate.
+  # Green only if the guard, every build, the file check, the upgrade test, the real
+  # launch and the dependency checks succeeded. The release job runs only on tag
+  # pushes, so it isn't part of the gate.
   ci-success:
     name: ci-success
-    needs: [guard, build, collect, upgrade, launch]
+    needs: [guard, build, collect, upgrade, launch, dependencies]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Verify the guard, the builds, the file check, the upgrade test and the real launch succeeded
+      - name: Verify the guard, the builds, the file check, the upgrade test, the real launch and the dependency checks succeeded
         run: |
-          if [ "${{ needs.guard.result }}" != "success" ] || [ "${{ needs.build.result }}" != "success" ] || [ "${{ needs.collect.result }}" != "success" ] || [ "${{ needs.upgrade.result }}" != "success" ] || [ "${{ needs.launch.result }}" != "success" ]; then
-            echo "Guard: ${{ needs.guard.result }}, builds: ${{ needs.build.result }}, file check: ${{ needs.collect.result }}, upgrade: ${{ needs.upgrade.result }}, launch: ${{ needs.launch.result }}"
+          if [ "${{ needs.guard.result }}" != "success" ] || [ "${{ needs.build.result }}" != "success" ] || [ "${{ needs.collect.result }}" != "success" ] || [ "${{ needs.upgrade.result }}" != "success" ] || [ "${{ needs.launch.result }}" != "success" ] || [ "${{ needs.dependencies.result }}" != "success" ]; then
+            echo "Guard: ${{ needs.guard.result }}, builds: ${{ needs.build.result }}, file check: ${{ needs.collect.result }}, upgrade: ${{ needs.upgrade.result }}, launch: ${{ needs.launch.result }}, dependencies: ${{ needs.dependencies.result }}"
             exit 1
           fi
-          echo "Guard, builds, file check, upgrade test and real launch succeeded."
+          echo "Guard, builds, file check, upgrade test, real launch and dependency checks succeeded."
