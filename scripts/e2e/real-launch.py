@@ -25,9 +25,11 @@ WebKitWebDriver, Xvfb and dbus-run-session on PATH. Start the engine first
    check reads it), matching the `version` attribute of the engine's webstart.jnlp read here
    directly. After the launch, the row must say "just now".
 
-Writes status.log, events.json, screenshots and the drivers' logs into the run folder, stops
-the display, the app and the administrator, and exits 0 only when every check passed.
+Writes status.log, events.json, screenshots (when the driver takes them) and the drivers' logs
+into the run folder, stops the display, the app and the administrator, and exits 0 only when
+every check passed.
 """
+import http.client
 import json
 import os
 import ssl
@@ -172,6 +174,15 @@ def main():
         log.write(msg + "\n")
         log.flush()
 
+    def evidence_shot(name):
+        # A screenshot is evidence for a person, not a check, so a failed one is a
+        # warning. The WebDriver has dropped the screenshot request on CI twice
+        # (2026-11-09, 2026-12-12). If the driver died, the next real step fails anyway.
+        try:
+            c.shot(os.path.join(run, name))
+        except (OSError, http.client.HTTPException, WebDriverError) as e:
+            say(f"warning: no screenshot {name}: {e!r}")
+
     problems = []
     display = os.path.join(run, "display")
     # The test's own API login is a Login by admin too. Take the baseline only once that
@@ -203,7 +214,7 @@ def main():
             say(f"before the launch the row shows the engine version {expected}: {row!r}")
         else:
             problems.append(f"before the launch the row did not show the engine version {expected} (row text: {row!r})")
-        c.shot(os.path.join(run, "01-before-launch.png"))
+        evidence_shot("01-before-launch.png")
         c.click(f"//button[@aria-label='Launch {NAME}']")
         t0 = time.time()
         last, seen_bar, answered_at, after_trust, outcome = None, False, None, [], None
@@ -219,7 +230,7 @@ def main():
             seen_bar = seen_bar or bool(s["bar"])
             if s["trust"] and answered_at is None:
                 say(f"{t:7.2f}  certificate prompt shown; clicking Trust certificate")
-                c.shot(os.path.join(run, "02-trust-prompt.png"))
+                evidence_shot("02-trust-prompt.png")
                 c.click("//button[normalize-space()='Trust certificate']")
                 answered_at = t
             if s["cont"]:
@@ -232,7 +243,7 @@ def main():
             elif t > 600:
                 outcome = "timeout"
             time.sleep(0.05)
-        c.shot(os.path.join(run, "03-after-launch.png"))
+        evidence_shot("03-after-launch.png")
         say(f"launch {outcome} after {time.time() - t0:.1f} s")
         if answered_at is None:
             problems.append("the certificate prompt never appeared for a connection launched for the first time")
