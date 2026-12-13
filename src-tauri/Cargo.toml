@@ -1,6 +1,6 @@
 [package]
 name = "launcher"
-version = "2.4.1"
+version = "2.5.0"
 description = "An Open Integration Engine Admin Client Launcher"
 authors = ["Diridium Technologies, Inc. <helpdesk@diridium.com>"]
 homepage = "https://github.com/diridium-com/launcher"
