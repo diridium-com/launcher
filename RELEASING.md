@@ -238,4 +238,7 @@ runner, starts OIE 4.7.0 from its release tarball, and launches a new connection
 through Launcher (`scripts/e2e/real-launch.py`). The build fails unless the
 certificate prompt appears, the status bar shows progress after it, the launch
 finishes, and the engine's event log shows the administrator logging in as admin.
+It also checks that the row shows the engine's version before the launch and
+"just now" after it, and that the administrator's command line holds no password.
+Its screenshots are evidence only: one that fails is a warning in the log.
 The tag's release job waits for this job and the upgrade job.
