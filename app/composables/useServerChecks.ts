@@ -7,6 +7,11 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http"
 // A version as engines report it ("4.7.0"); anything else is not shown.
 const VERSION = /^\d+(\.\d+){1,3}(-[0-9A-Za-z.-]+)?$/
 
+// The status check, answer included, gives up after this long, as the web admin
+// check does (webadmin.rs). connectTimeout covers only the connection, so a
+// server that accepted it and then stalled kept the row spinning until Refresh.
+const CHECK_TIMEOUT_MS = 5000
+
 // The checks the connection list runs on every server when it opens and on
 // Refresh: whether the engine answers at all (the status dot) and its version,
 // and whether it serves the web administrator itself (the web admin button).
@@ -32,6 +37,9 @@ export const useServerChecks = () => {
     versions[server.id] = null
     let status = LandingScreenServerStatus.UNAVAILABLE
     let version: string | null = null
+    // Aborting also stops reading a body that has stalled (plugin-http drops it).
+    const abort = new AbortController()
+    const timer = setTimeout(() => abort.abort(), CHECK_TIMEOUT_MS)
     try {
       const base = await invoke<string>("engine_base", { address: server.address })
       const res = await tauriFetch(`${base}/api/server/version`, {
@@ -39,14 +47,19 @@ export const useServerChecks = () => {
         danger: { acceptInvalidCerts: true, acceptInvalidHostnames: true },
         connectTimeout: 2000,
         headers: { "X-Requested-With": "Launcher" },
+        signal: abort.signal,
       })
+      // An answer means the engine is up: show that before reading the version.
       status = LandingScreenServerStatus.AVAILABLE
+      if (isLatest(server.id, n)) statuses[server.id] = status
       if (res.ok) {
         const text = (await res.text()).trim()
         if (text.length <= 32 && VERSION.test(text)) version = text
       }
     } catch {
-      // unreachable, or not a web address
+      // unreachable, not a web address, or no full answer in time
+    } finally {
+      clearTimeout(timer)
     }
     if (!isLatest(server.id, n)) return
     statuses[server.id] = status

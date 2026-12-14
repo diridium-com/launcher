@@ -114,6 +114,18 @@ release page.
 6. If an engine has the Web Support plugin installed, its row shows a globe button. It opens the
    engine's web administrator in your default browser.
 
+### Debug log
+
+Launcher writes no log of its own unless you start it with `--debug`. It then writes its messages
+to `.launcher/logs/launcher.log` in your home folder (`%USERPROFILE%\.launcher\logs\launcher.log`
+on Windows), beside the administrator's per-connection logs. A log over 1 MB moves to
+`launcher.log.1` at the next start.
+
+- Windows: run `Launcher.exe --debug` from a command prompt in Launcher's install folder, or add
+  `--debug` to the end of a shortcut's Target.
+- macOS: `open -a Launcher --args --debug`
+- Linux: `Launcher --debug`
+
 ## Features
 
 - Dark theme UI with keyboard zoom support (Cmd/Ctrl +/-/0)
