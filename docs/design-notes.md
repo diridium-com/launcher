@@ -119,11 +119,13 @@ and those logs show only `java @<file>`:
   end in that byte (表 is 95 5C in Shift-JIS), so `C:\Users\表\.launcher` would arrive as
   `C:\Users\表.launcher` (shown on Linux with a Shift-JIS file). When the converted text has
   such a character, the arguments go on the command line instead, as before 2.5.0.
-- The Windows file is deleted when the administrator exits or 30 seconds after the launch.
-  Java reads it within milliseconds of starting; the 30 seconds are for a slow machine or an
-  antivirus scan of `java.exe`. When Launcher is closed in that time, its process stays until
-  the deletion is done; the window is gone at once. A file left by a launcher that was killed
-  in that time is removed at the next start, once it is two minutes old.
+- The Windows file is deleted as soon as Java has loaded its runtime, `jvm.dll`, which
+  `java.exe` loads only after reading its argument files (JDK 17 launcher source: `main` calls
+  `JLI_CmdToArgs`, which expands them, before `JLI_Launch` calls `LoadJavaVM`). Launcher checks
+  once a second, so the file normally lasts a second or two. If that check never succeeds, the
+  administrator's exit or 30 seconds after the launch deletes it. When Launcher is closed before
+  the deletion, its process stays until it's done; the window is gone at once. A file left by a
+  launcher that was killed is removed at the next start, once it is two minutes old.
 - Java expands an `@file` only from its command line, not from inside another argument file.
   So when a connection's JVM Arguments include the user's own `@file`, that option and every
   JVM option before it stay on the command line, in the same order. They are the heap size and

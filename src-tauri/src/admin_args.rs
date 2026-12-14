@@ -21,10 +21,12 @@
 //!   gave it. Java reads the file byte by byte, so in a double-byte code page
 //!   (Japanese, Chinese) a character whose second byte is the backslash byte would
 //!   escape the next character; when the text has one, the arguments go on the
-//!   command line instead ([`has_backslash_trail_byte`]). The file is deleted when
-//!   the administrator exits or [`FILE_LIFETIME`] after the launch, whichever comes
-//!   first; Java reads it within milliseconds of starting. A launcher that quits in
-//!   those seconds finishes the deletion before its process ends
+//!   command line instead ([`has_backslash_trail_byte`]). The file is deleted as
+//!   soon as Java has loaded its runtime (`jvm.dll`), which java.exe does only after
+//!   reading its argument files; Launcher checks once a second
+//!   ([`java_runtime_loaded`]). The administrator's exit, or [`FILE_LIFETIME`] after
+//!   the launch, deletes it if that check never succeeds. A launcher that quits
+//!   first finishes the deletion before its process ends
 //!   ([`finish_pending_deletions`]); a file left behind by one that was killed is
 //!   removed at the next start ([`remove_leftovers`]).
 //! - Java 8 has no argument files: `java @file` fails with "Could not find or load
@@ -54,9 +56,14 @@ const FILE_PREFIX: &str = "admin-args-";
 const FILE_SUFFIX: &str = ".args";
 
 /// How long the Windows argument file may live when the administrator keeps
-/// running. Java opened and closed it 50 ms after spawn on Linux; the margin is for
-/// a slow machine or an antivirus scan of java.exe before it starts.
+/// running and its runtime never shows as loaded. Java opened and closed it 50 ms
+/// after spawn on Linux; the margin is for a slow machine or an antivirus scan of
+/// java.exe before it starts.
 const FILE_LIFETIME: Duration = Duration::from_secs(30);
+
+/// How often the Windows argument file's deletion thread checks whether Java has
+/// read the file.
+const CHECK_EVERY: Duration = Duration::from_secs(1);
 
 /// A leftover argument file is removed at startup only when it is at least this
 /// old, so a second launcher starting just as the first one launches can't delete a
@@ -262,12 +269,24 @@ pub fn after_spawn(delivery: Delivery, child: &mut Child) -> Option<ExitNotice> 
         }
         Delivery::File(path) => {
             let (tx, rx) = mpsc::channel();
+            let pid = child.id();
             let handle = std::thread::spawn(move || {
                 let started = Instant::now();
-                if let Err(RecvTimeoutError::Disconnected) = rx.recv_timeout(FILE_LIFETIME) {
-                    // Nobody will report the exit; wait out the full time.
-                    if let Some(rest) = FILE_LIFETIME.checked_sub(started.elapsed()) {
-                        std::thread::sleep(rest);
+                let mut notice_gone = false;
+                loop {
+                    if notice_gone {
+                        std::thread::sleep(CHECK_EVERY);
+                    } else {
+                        match rx.recv_timeout(CHECK_EVERY) {
+                            // The administrator exited.
+                            Ok(()) => break,
+                            // Nobody will report the exit; keep checking.
+                            Err(RecvTimeoutError::Disconnected) => notice_gone = true,
+                            Err(RecvTimeoutError::Timeout) => {}
+                        }
+                    }
+                    if java_runtime_loaded(pid) || started.elapsed() >= FILE_LIFETIME {
+                        break;
                     }
                 }
                 remove_with_retries(&path);
@@ -280,8 +299,8 @@ pub fn after_spawn(delivery: Delivery, child: &mut Child) -> Option<ExitNotice> 
     }
 }
 
-/// Wait for the Windows argument files still waiting for deletion: at most
-/// [`FILE_LIFETIME`] plus the retries, and only for a launch in the last 30 seconds.
+/// Wait for the Windows argument files still waiting for deletion: normally about a
+/// second after a launch, at most [`FILE_LIFETIME`] plus the retries.
 /// Called when the launcher exits, after its windows are gone, so quitting right
 /// after a launch doesn't leave the file (and the password in it) behind.
 pub fn finish_pending_deletions() {
@@ -289,6 +308,51 @@ pub fn finish_pending_deletions() {
     for handle in handles {
         let _ = handle.join();
     }
+}
+
+/// Whether process `pid` has loaded `jvm.dll`. java.exe expands its `@file`
+/// arguments before it loads the Java runtime (JDK 17 launcher: `main` calls
+/// `JLI_CmdToArgs`, which reads them, and only then `JLI_Launch`, which calls
+/// `LoadJavaVM`), so once it has, the argument file has been read. False when the
+/// process can't be inspected; the deletion then waits for the other triggers.
+#[cfg(windows)]
+fn java_runtime_loaded(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Module32FirstW, Module32NextW, MODULEENTRY32W, TH32CS_SNAPMODULE,
+        TH32CS_SNAPMODULE32,
+    };
+    // SNAPMODULE32 adds a 32-bit java.exe's own modules, jvm.dll among them, which a
+    // 64-bit Launcher's snapshot otherwise leaves out.
+    // SAFETY: a snapshot of another process's modules; the handle is closed below.
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid) };
+    if snapshot == INVALID_HANDLE_VALUE {
+        return false;
+    }
+    // SAFETY: MODULEENTRY32W is plain data; all zeroes is a valid value.
+    let mut entry: MODULEENTRY32W = unsafe { std::mem::zeroed() };
+    entry.dwSize = std::mem::size_of::<MODULEENTRY32W>() as u32;
+    let mut found = false;
+    // SAFETY: `entry` is a MODULEENTRY32W with dwSize set, as both calls require.
+    let mut more = unsafe { Module32FirstW(snapshot, &mut entry) } != 0;
+    while more {
+        let len = entry.szModule.iter().position(|&c| c == 0).unwrap_or(entry.szModule.len());
+        if String::from_utf16_lossy(&entry.szModule[..len]).eq_ignore_ascii_case("jvm.dll") {
+            found = true;
+            break;
+        }
+        // SAFETY: as for Module32FirstW.
+        more = unsafe { Module32NextW(snapshot, &mut entry) } != 0;
+    }
+    // SAFETY: `snapshot` is a handle this function opened.
+    unsafe { CloseHandle(snapshot) };
+    found
+}
+
+/// Only Windows writes an argument file; elsewhere nothing is checked.
+#[cfg(not(windows))]
+fn java_runtime_loaded(_pid: u32) -> bool {
+    false
 }
 
 fn remove_with_retries(path: &Path) {
@@ -616,6 +680,16 @@ mod tests {
                 }
                 assert!(out.exists(), "password {i}, control {control}: Java never wrote its arguments");
                 let shown = process_command_line(child.id());
+                // Java has run its main method, so its runtime is loaded: the file goes
+                // within a check or two while Java still runs, not after FILE_LIFETIME.
+                if let Some(path) = &file {
+                    let deadline = Instant::now() + Duration::from_secs(5);
+                    while path.exists() && Instant::now() < deadline {
+                        std::thread::sleep(Duration::from_millis(100));
+                    }
+                    assert!(!path.exists(), "password {i}: the argument file is deleted once Java has loaded its runtime");
+                    assert!(child.try_wait().unwrap().is_none(), "password {i}: and Java is still running");
+                }
                 std::fs::write(&release, b"").unwrap();
                 assert_eq!(
                     shown.contains("7f3c9"),
@@ -639,13 +713,6 @@ mod tests {
                         expected.push_str(&format!("{visible}\n"));
                     }
                     assert_eq!(got, expected, "password {i}: arguments received through the argument file");
-                }
-                if let Some(path) = file {
-                    let deadline = Instant::now() + Duration::from_secs(10);
-                    while path.exists() && Instant::now() < deadline {
-                        std::thread::sleep(Duration::from_millis(100));
-                    }
-                    assert!(!path.exists(), "the argument file is deleted once Java exits");
                 }
             }
         }
