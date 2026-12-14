@@ -40,3 +40,6 @@ certchain.pem
 
 # Python bytecode from running the scripts in scripts/
 __pycache__/
+
+# Build state vue-tsc writes for the composite tsconfig.node.json (npm run typecheck)
+*.tsbuildinfo
