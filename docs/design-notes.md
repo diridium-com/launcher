@@ -87,11 +87,16 @@ in `~/.launcher/launcher-data.json`. On macOS and Linux, Launcher creates that f
 its owner only and tightens its permissions again on every start. The connection form says so
 next to the password field.
 
-The administrator accepts a username and password only as arguments, and other local users can
-read a process's arguments: on Linux `/proc/<pid>/cmdline` is readable by everyone, and Windows
-shows them through WMI. With Java 9 and later, Launcher puts every argument after `java` in a
-Java argument file instead (`src-tauri/src/admin_args.rs`), so the process list shows only
-`java @<file>`:
+The administrator accepts a username and password only as arguments. On Linux any local user can
+read a process's arguments: `/proc/<pid>/cmdline` is readable by everyone. On Windows only the
+process's owner and administrators can; a separate standard user was refused even a limited
+query of the process (measured on Windows 11, 2026-12-13). But Windows can record every
+program's command line: with process-creation auditing and its command-line option on, event
+4688 in the Security log held a test command line verbatim (measured the same day), and that log
+is readable by Administrators and Event Log Readers and can be forwarded. Sysmon and endpoint
+security tools record command lines too. With Java 9 and later, Launcher puts every argument
+after `java` in a Java argument file instead (`src-tauri/src/admin_args.rs`), so the process list
+and those logs show only `java @<file>`:
 
 - On macOS and Linux the file is the administrator's standard input (`java @/dev/stdin`), fed
   through a pipe. Nothing is written to disk.
@@ -100,16 +105,22 @@ Java argument file instead (`src-tauri/src/admin_args.rs`), so the process list 
   the Windows code page, as it reads its command line, so Launcher writes it in that code page.
   Written as UTF-8, "é" arrived as "Ã©" on code page 1252. A character outside the code page
   reaches Java as "?", which is also what the command line gave it.
+- Java reads an argument file byte by byte (JDK 17 and 21, `libjli/args.c`), and inside quotes
+  a backslash byte escapes the next one. In the Japanese and Chinese code pages some characters
+  end in that byte (表 is 95 5C in Shift-JIS), so `C:\Users\表\.launcher` would arrive as
+  `C:\Users\表.launcher` (shown on Linux with a Shift-JIS file). When the converted text has
+  such a character, the arguments go on the command line instead, as before 2.5.0.
 - The Windows file is deleted when the administrator exits or 30 seconds after the launch.
   Java reads it within milliseconds of starting; the 30 seconds are for a slow machine or an
-  antivirus scan of `java.exe`. A file left by a launcher that was killed in that time is
-  removed at the next start, once it is two minutes old.
+  antivirus scan of `java.exe`. When Launcher is closed in that time, its process stays until
+  the deletion is done; the window is gone at once. A file left by a launcher that was killed
+  in that time is removed at the next start, once it is two minutes old.
 - Java expands an `@file` only from its command line, not from inside another argument file.
   So when a connection's JVM Arguments include the user's own `@file`, that option and every
   JVM option before it stay on the command line, in the same order. They are the heap size and
   the user's JVM arguments, never the username or password.
 - Java 8 has no argument files, so with Java 8 the password is still on the command line, and
-  the form says that. Launcher reads the version from the `java -version` it already runs
+  the form says that, as it does for the Windows case above. Launcher reads the version from the `java -version` it already runs
   before each launch. When that output has no version, the arguments go on the command line.
 
 ## Windows and WebView2
