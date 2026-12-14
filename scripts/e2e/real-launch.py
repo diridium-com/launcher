@@ -118,6 +118,38 @@ def admin_logins(events):
     return out
 
 
+def running_processes(app):
+    """How many of each of the test's processes run now: Launcher (the binary `app`),
+    tauri-driver, WebKitWebDriver and the administrator (a java started with @/dev/stdin).
+    A zombie counts as gone."""
+    app = os.path.realpath(app)
+    counts = {"Launcher": 0, "tauri-driver": 0, "WebKitWebDriver": 0, "administrator": 0}
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            with open(f"/proc/{pid}/stat", encoding="utf-8") as f:
+                if f.read().rsplit(")", 1)[1].split()[0] == "Z":
+                    continue
+            exe = os.path.realpath(f"/proc/{pid}/exe")
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                args = f.read().split(b"\0")
+        except OSError:
+            continue  # gone, or not ours to read
+        name = os.path.basename(exe)
+        if exe == app:
+            counts["Launcher"] += 1
+        elif name in ("tauri-driver", "WebKitWebDriver"):
+            counts[name] += 1
+        elif name == "java" and b"@/dev/stdin" in args:
+            counts["administrator"] += 1
+    return counts
+
+
+def describe(counts):
+    return ", ".join(f"{k} {v}" for k, v in counts.items())
+
+
 def admin_command_lines(app, java_home):
     """The command lines of the java processes Launcher (the binary `app`) started."""
     java = os.path.realpath(os.path.join(java_home, "bin", "java"))
@@ -184,6 +216,7 @@ def main():
             say(f"warning: no screenshot {name}: {e!r}")
 
     problems = []
+    dropped = False  # the WebDriver connection dropped after the launch
     display = os.path.join(run, "display")
     # The test's own API login is a Login by admin too. Take the baseline only once that
     # event is in the log, so it can't be mistaken for the administrator's later.
@@ -253,11 +286,24 @@ def main():
         if outcome != "finished":
             problems.append(f"the launch did not finish cleanly: {outcome}")
         else:
-            found, row = row_shows(c, "just now")
-            if found:
-                say(f"after the launch the row says just now: {row!r}")
+            try:
+                found, row = row_shows(c, "just now")
+            except (OSError, http.client.HTTPException) as e:
+                # The WebDriver has dropped here, right after the administrator starts (CI run
+                # 49184042865, and locally). A dropped WebKitWebDriver is the test's tool, not
+                # Launcher, so this is a warning unless Launcher is gone too. The checks below
+                # don't need the driver.
+                dropped = True
+                running = running_processes(app)
+                say(f"warning: the WebDriver connection dropped after the launch ({e!r}), so the row "
+                    f"wasn't read; running: {describe(running)}")
+                if not running["Launcher"]:
+                    problems.append("Launcher was not running after the launch")
             else:
-                problems.append(f"after the launch the row did not say \"just now\" (row text: {row!r})")
+                if found:
+                    say(f"after the launch the row says just now: {row!r}")
+                else:
+                    problems.append(f"after the launch the row did not say \"just now\" (row text: {row!r})")
             end = time.time() + 180
             logins = []
             while not logins and time.time() < end:
@@ -280,6 +326,11 @@ def main():
                     problems.append(f"the administrator's command line has no @/dev/stdin (pid {pid}): {shown!r}")
                 else:
                     say(f"administrator pid {pid} command line, no password: {shown!r}")
+            if dropped:
+                running = running_processes(app)
+                say(f"running after the login checks: {describe(running)}")
+                if not running["Launcher"] and "Launcher was not running after the launch" not in problems:
+                    problems.append("Launcher was not running after the login checks")
             # The whole screen, administrator included, when ImageMagick is there (optional evidence).
             try:
                 with open(os.path.join(display, "display.txt"), encoding="utf-8") as f:
@@ -300,8 +351,9 @@ def main():
         say(f"FAIL {p}")
     if problems:
         return 1
+    row_after = "the WebDriver dropped after the launch, row not read" if dropped else "row shows the launch"
     say("PASS: trusted on first use, progress after the prompt, admin logged in to the engine, password not on its "
-        "command line, row shows the version and the launch")
+        f"command line, row shows the version, {row_after}")
     return 0
 
 
