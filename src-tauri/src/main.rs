@@ -503,8 +503,15 @@ fn main() {
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, event| {
+            // The windows are gone by now; finish deleting any Windows argument file from
+            // a launch in the last 30 seconds before the process ends (admin_args.rs).
+            if let tauri::RunEvent::Exit = event {
+                admin_args::finish_pending_deletions();
+            }
+        });
 }
 
 /// Build a valid, unique Tauri window label for a connection's console.

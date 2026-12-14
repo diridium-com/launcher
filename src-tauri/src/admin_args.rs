@@ -1,11 +1,13 @@
 //! Hands the administrator its arguments without putting them on its command line.
 //!
 //! The administrator takes a saved username and password only as positional
-//! arguments (the engine's `CommandLineOptions`), and other local users can read a
-//! process's command line: `/proc/<pid>/cmdline` is world-readable on Linux, and
-//! Windows shows it through WMI. Java 9 and later read arguments from an argument
-//! file named as `@<file>`, so the launcher passes everything after the java binary
-//! that way:
+//! arguments (the engine's `CommandLineOptions`). On Linux any local user can read a
+//! process's command line: `/proc/<pid>/cmdline` is world-readable. On Windows only
+//! the process's owner and administrators can, but Windows can record every
+//! program's command line in its Security log (process-creation auditing with its
+//! command-line option, event 4688), and Sysmon and endpoint security tools record
+//! it too. Java 9 and later read arguments from an argument file named as `@<file>`,
+//! so the launcher passes everything after the java binary that way:
 //!
 //! - macOS and Linux: `java @/dev/stdin`, with the argument text written to a pipe
 //!   on the child's standard input. Nothing is written to disk, and the
@@ -16,10 +18,15 @@
 //!   code page, as it reads its command line, so the text is written in that code
 //!   page: written as UTF-8, "é" arrived as "Ã©" on code page 1252. A character
 //!   outside the code page reaches Java as "?", which is also what the command line
-//!   gave it. The file is deleted when the administrator exits or
-//!   [`FILE_LIFETIME`] after the launch, whichever comes first; Java reads it within
-//!   milliseconds of starting. A file left behind by a launcher that was killed in
-//!   those seconds is removed at the next start ([`remove_leftovers`]).
+//!   gave it. Java reads the file byte by byte, so in a double-byte code page
+//!   (Japanese, Chinese) a character whose second byte is the backslash byte would
+//!   escape the next character; when the text has one, the arguments go on the
+//!   command line instead ([`has_backslash_trail_byte`]). The file is deleted when
+//!   the administrator exits or [`FILE_LIFETIME`] after the launch, whichever comes
+//!   first; Java reads it within milliseconds of starting. A launcher that quits in
+//!   those seconds finishes the deletion before its process ends
+//!   ([`finish_pending_deletions`]); a file left behind by one that was killed is
+//!   removed at the next start ([`remove_leftovers`]).
 //! - Java 8 has no argument files: `java @file` fails with "Could not find or load
 //!   main class @file". When `java -version` prints no version, the launcher can't
 //!   tell, so in both cases the arguments stay on the command line.
@@ -33,6 +40,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::Mutex;
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use anyhow::Error;
@@ -53,6 +62,10 @@ const FILE_LIFETIME: Duration = Duration::from_secs(30);
 /// old, so a second launcher starting just as the first one launches can't delete a
 /// file Java is about to read.
 const LEFTOVER_AGE: Duration = Duration::from_secs(120);
+
+/// The Windows argument files' deletion threads, so a launcher that quits can finish
+/// them first ([`finish_pending_deletions`]).
+static PENDING_DELETIONS: Mutex<Vec<JoinHandle<()>>> = Mutex::new(Vec::new());
 
 /// The major version in `java -version` output: 8 for `"1.8.0_502"`, 17 for
 /// `"17.0.17"`, 25 for `"25-ea"`. None when the output has no `version "..."`.
@@ -113,6 +126,27 @@ fn argument_file_text(args: &[String]) -> String {
     text
 }
 
+/// Whether `bytes`, text in a code page whose lead bytes `is_lead` recognizes, has a
+/// two-byte character whose second byte is the backslash byte (0x5C), as Shift-JIS
+/// and GBK have (表 is 95 5C in Shift-JIS). Java reads an argument file byte by byte
+/// (JDK 17 and 21, libjli/args.c), and inside quotes that byte escapes the next one,
+/// so `C:\Users\表\.launcher` would arrive as `C:\Users\表.launcher`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn has_backslash_trail_byte(bytes: &[u8], is_lead: impl Fn(u8) -> bool) -> bool {
+    let mut i = 0;
+    while i < bytes.len() {
+        if is_lead(bytes[i]) {
+            if bytes.get(i + 1) == Some(&b'\\') {
+                return true;
+            }
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    false
+}
+
 /// How the arguments reach the administrator. Returned by [`prepare`] and handed
 /// to [`after_spawn`] once the process is running.
 pub enum Delivery {
@@ -156,7 +190,16 @@ pub fn prepare(
 
     #[cfg(windows)]
     {
-        let (bytes, replaced) = to_ansi_code_page(&text)?;
+        use windows_sys::Win32::Globalization::{GetACP, IsDBCSLeadByteEx};
+        // SAFETY: GetACP takes no arguments and only reads the system setting.
+        let acp = unsafe { GetACP() };
+        let (bytes, replaced) = to_code_page(&text, acp)?;
+        // SAFETY: IsDBCSLeadByteEx only reads the code page's tables.
+        if has_backslash_trail_byte(&bytes, |b| unsafe { IsDBCSLeadByteEx(acp, b) } != 0) {
+            warn!("an administrator argument has a character Java would misread in an argument file in code page {}; the arguments go on its command line", acp);
+            cmd.args(args);
+            return Ok(Delivery::CommandLine);
+        }
         if replaced {
             warn!("an administrator argument has characters outside this computer's code page; Java receives '?' for them, as it did on the command line");
         }
@@ -219,7 +262,7 @@ pub fn after_spawn(delivery: Delivery, child: &mut Child) -> Option<ExitNotice> 
         }
         Delivery::File(path) => {
             let (tx, rx) = mpsc::channel();
-            std::thread::spawn(move || {
+            let handle = std::thread::spawn(move || {
                 let started = Instant::now();
                 if let Err(RecvTimeoutError::Disconnected) = rx.recv_timeout(FILE_LIFETIME) {
                     // Nobody will report the exit; wait out the full time.
@@ -229,8 +272,22 @@ pub fn after_spawn(delivery: Delivery, child: &mut Child) -> Option<ExitNotice> 
                 }
                 remove_with_retries(&path);
             });
+            let mut pending = PENDING_DELETIONS.lock().expect("pending deletions lock poisoned");
+            pending.retain(|h| !h.is_finished());
+            pending.push(handle);
             Some(ExitNotice(tx))
         }
+    }
+}
+
+/// Wait for the Windows argument files still waiting for deletion: at most
+/// [`FILE_LIFETIME`] plus the retries, and only for a launch in the last 30 seconds.
+/// Called when the launcher exits, after its windows are gone, so quitting right
+/// after a launch doesn't leave the file (and the password in it) behind.
+pub fn finish_pending_deletions() {
+    let handles = std::mem::take(&mut *PENDING_DELETIONS.lock().expect("pending deletions lock poisoned"));
+    for handle in handles {
+        let _ = handle.join();
     }
 }
 
@@ -274,21 +331,19 @@ pub fn remove_leftovers(dir: &Path) {
     }
 }
 
-/// `text` in the Windows ANSI code page, which java.exe uses to read argument
-/// files. The flag is true when a character had no equivalent and became the code
+/// `text` in code page `acp`, the Windows ANSI code page java.exe reads argument
+/// files in. The flag is true when a character had no equivalent and became the code
 /// page's default character ("?"). Best-fit mapping is off, so "Ω" doesn't quietly
 /// turn into "O".
 #[cfg(windows)]
-fn to_ansi_code_page(text: &str) -> Result<(Vec<u8>, bool), Error> {
-    use windows_sys::Win32::Globalization::{GetACP, WideCharToMultiByte, CP_UTF8, WC_NO_BEST_FIT_CHARS};
+fn to_code_page(text: &str, acp: u32) -> Result<(Vec<u8>, bool), Error> {
+    use windows_sys::Win32::Globalization::{WideCharToMultiByte, CP_UTF8, WC_NO_BEST_FIT_CHARS};
 
     let wide: Vec<u16> = text.encode_utf16().collect();
     if wide.is_empty() {
         return Ok((Vec::new(), false));
     }
     let wide_len = i32::try_from(wide.len()).map_err(|_| Error::msg("administrator arguments are too long"))?;
-    // SAFETY: GetACP takes no arguments and only reads the system setting.
-    let acp = unsafe { GetACP() };
     // A UTF-8 code page (the "beta: Use Unicode UTF-8" setting) takes neither the
     // best-fit flag nor the default-character report.
     let utf8 = acp == CP_UTF8;
@@ -396,25 +451,75 @@ mod tests {
         assert_eq!(command_line_prefix_len(&opts(&["@a.txt", "-Dx=1", "@b.txt", "-Dy=2"])), 3);
     }
 
-    /// The conversion java.exe's argument files need. GitHub's Windows runners use
-    /// code page 1252; other code pages get only the ASCII check.
+    /// The conversion java.exe's argument files need, in code pages named directly,
+    /// so the test doesn't depend on the runner's own code page.
     #[cfg(windows)]
     #[test]
     fn writes_the_windows_code_page_and_reports_characters_outside_it() {
-        use windows_sys::Win32::Globalization::{GetACP, CP_UTF8};
-        let (bytes, replaced) = to_ansi_code_page("\"-cp\" C:\\x.jar\n").unwrap();
-        assert_eq!(bytes, b"\"-cp\" C:\\x.jar\n");
+        use windows_sys::Win32::Globalization::CP_UTF8;
+        assert_eq!(to_code_page("\"-cp\" C:\\x.jar\n", 1252).unwrap(), (b"\"-cp\" C:\\x.jar\n".to_vec(), false));
+        assert_eq!(to_code_page("\u{e9}", 1252).unwrap(), (vec![0xE9], false));
+        assert_eq!(to_code_page("\u{3a9}", 1252).unwrap(), (b"?".to_vec(), true));
+        assert_eq!(to_code_page("\u{e9}\u{3a9}", CP_UTF8).unwrap(), ("\u{e9}\u{3a9}".as_bytes().to_vec(), false));
+    }
+
+    /// With Windows' own tables for code page 932 (Japanese): 表 becomes a lead byte
+    /// and 0x5C, which the check finds; あ doesn't.
+    #[cfg(windows)]
+    #[test]
+    fn finds_a_backslash_second_byte_in_code_page_932() {
+        use windows_sys::Win32::Globalization::IsDBCSLeadByteEx;
+        // SAFETY: IsDBCSLeadByteEx only reads the code page's tables.
+        let is_lead = |b| unsafe { IsDBCSLeadByteEx(932, b) } != 0;
+        let (bytes, replaced) = to_code_page("C:\\Users\\\u{8868}\\.launcher", 932).unwrap();
         assert!(!replaced);
-        // SAFETY: GetACP takes no arguments and only reads the system setting.
-        let acp = unsafe { GetACP() };
-        if acp == 1252 {
-            assert_eq!(to_ansi_code_page("\u{e9}").unwrap(), (vec![0xE9], false));
-            assert_eq!(to_ansi_code_page("\u{3a9}").unwrap(), (b"?".to_vec(), true));
-        } else if acp == CP_UTF8 {
-            assert_eq!(to_ansi_code_page("\u{e9}\u{3a9}").unwrap(), ("\u{e9}\u{3a9}".as_bytes().to_vec(), false));
+        assert!(bytes.windows(2).any(|w| w == [0x95, 0x5C]), "{bytes:02X?}");
+        assert!(has_backslash_trail_byte(&bytes, is_lead));
+        let (bytes, _) = to_code_page("C:\\Users\\\u{3042}\\.launcher", 932).unwrap();
+        assert!(!has_backslash_trail_byte(&bytes, is_lead), "{bytes:02X?}");
+    }
+
+    #[test]
+    fn finds_a_double_byte_character_whose_second_byte_is_a_backslash() {
+        // Shift-JIS lead bytes: 0x81 to 0x9F and 0xE0 to 0xFC.
+        let sjis = |b: u8| (0x81..=0x9F).contains(&b) || (0xE0..=0xFC).contains(&b);
+        assert!(has_backslash_trail_byte(b"C:\\Users\\\x95\x5c\\x", sjis), "\u{8868} is 95 5C");
+        assert!(!has_backslash_trail_byte(b"C:\\Users\\\x82\xa0\\x", sjis), "\u{3042} is 82 A0");
+        assert!(!has_backslash_trail_byte(b"C:\\a\\b", sjis), "plain backslashes");
+        assert!(!has_backslash_trail_byte(b"x\x95", sjis), "a lead byte at the end");
+        // 81 81 is one character, so the backslash after it is a plain one.
+        assert!(!has_backslash_trail_byte(b"\x81\x81\\", sjis));
+        // No lead bytes (1252, or UTF-8 as Windows reports it): never.
+        assert!(!has_backslash_trail_byte(b"\x95\x5c", |_| false));
+    }
+
+    /// A launcher that quits while an argument file still waits for deletion: the
+    /// exit notice comes a second later, and finish_pending_deletions returns only
+    /// once the file is gone.
+    #[test]
+    fn finishing_pending_deletions_waits_for_the_argument_file() {
+        let dir = std::env::temp_dir().join(format!("launcher-pending-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let file = dir.join(format!("{FILE_PREFIX}pending{FILE_SUFFIX}"));
+        std::fs::write(&file, b"x").unwrap();
+        let mut child = if cfg!(windows) {
+            Command::new("cmd").args(["/c", "exit"]).spawn().unwrap()
         } else {
-            println!("code page {acp}: only the ASCII conversion is checked");
-        }
+            Command::new("true").spawn().unwrap()
+        };
+        let notice = after_spawn(Delivery::File(file.clone()), &mut child).expect("a file delivery gives an exit notice");
+        child.wait().unwrap();
+        let notifier = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(1));
+            notice.exited();
+        });
+        assert!(file.exists(), "control: the file is still there before the exit notice");
+        let started = Instant::now();
+        finish_pending_deletions();
+        assert!(!file.exists(), "the file is gone once finish_pending_deletions returns");
+        assert!(started.elapsed() >= Duration::from_millis(500), "it waited for the deletion: {:?}", started.elapsed());
+        notifier.join().unwrap();
+        std::fs::remove_dir(&dir).unwrap();
     }
 
     /// Starts a small Java program through [`prepare`] and [`after_spawn`], exactly

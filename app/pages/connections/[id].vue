@@ -56,7 +56,7 @@ const fieldHelp: { name: string; text: string }[] = [
   { name: "Icon", text: "The icon shown for this connection and for its console window." },
   {
     name: "Username and Password",
-    text: `Optional. Leave both blank and the administrator will prompt you instead. They are stored unencrypted in ${storePath}. With Java 8, the password is also passed to the administrator on its command line, so it appears in the process list while the administrator is running.`,
+    text: `Optional. Leave both blank and the administrator will prompt you instead. They are stored unencrypted in ${storePath}. With Java 8, and on Japanese or Chinese Windows when a folder name, the username or the password has certain characters, the password is also passed to the administrator on its command line, so it appears in the process list while the administrator is running.`,
   },
   { name: "Group", text: "Type a new group or select an existing one. Groups organise the connection list." },
   { name: "Show console", text: "Shows the Administrator's Java console." },
