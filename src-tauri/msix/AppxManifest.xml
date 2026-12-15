@@ -7,7 +7,7 @@
          xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
          IgnorableNamespaces="uap rescap">
   <Identity Name="Diridium.Launcher"
-            Publisher="CN=&quot;Diridium Technologies, Inc.&quot;, OU=IT, O=&quot;Diridium Technologies, Inc.&quot;, L=Addison, S=Texas, C=US"
+            Publisher="CN=&quot;Diridium Technologies, Inc.&quot;, OU=IT, O=&quot;Diridium Technologies, Inc.&quot;, L=Lewisville, S=Texas, C=US"
             Version="@VERSION@.0" ProcessorArchitecture="@ARCH@" />
   <Properties>
     <DisplayName>Launcher</DisplayName>
