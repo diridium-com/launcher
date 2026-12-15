@@ -131,8 +131,9 @@ and those logs show only `java @<file>`:
   JVM option before it stay on the command line, in the same order. They are the heap size and
   the user's JVM arguments, never the username or password.
 - Java 8 has no argument files, so with Java 8 the password is still on the command line, and
-  the form says that, as it does for the Windows case above. Launcher reads the version from the `java -version` it already runs
-  before each launch. When that output has no version, the arguments go on the command line.
+  the form says that, as it does for the Windows case above. Launcher reads the version from
+  the `java -version` it already runs before each launch. When that output has no version, the
+  arguments go on the command line.
 
 ## Launcher's log
 
@@ -238,11 +239,11 @@ brought in 48 of the 50 open Dependabot alerts (2026-12-03); without it the lock
 - The `dependencies` job prints a warning for each reviewed Rust advisory, with the day its fix
   is due, and lists cargo audit's unmaintained, unsound and yanked crates. None of these fail it.
 
-Clippy runs with warnings as errors, and `oxlint` fails the build on any frontend warning, so
-neither should print warnings. `npm run typecheck` (vue-tsc, since 2.5.0) fails it on any type
-error in `app/` or `vite.config.ts`. The address field's placeholder in
-`app/pages/connections/[id].vue` is a script constant only because vue-tsc 3.3.14 misread the
-rest of that template after a `//` in it.
+Clippy runs with warnings as errors on every runner, tests included, and `oxlint` fails the
+build on any frontend warning, so neither should print warnings. `npm run typecheck` (vue-tsc,
+since 2.5.0) fails it on any type error in `app/` or `vite.config.ts`. The address field's
+placeholder in `app/pages/connections/[id].vue` is a script constant only because vue-tsc
+3.3.14 misread the rest of that template after a `//` in it.
 
 ## What the tests don't cover
 
@@ -252,6 +253,12 @@ rest of that template after a `//` in it.
   other engine versions, are checked by hand. It also checks that the administrator's command
   line holds no password. On all five CI runners, a unit test starts a small Java program
   through the same argument-file code and checks the process list and the arguments received.
+- The double-byte fallback on Windows has unit tests with code page 932's tables, and Java's
+  side of it was shown on Linux with a Shift-JIS file. No launch has been run on a Japanese or
+  Chinese Windows.
+- No automated test closes Launcher right after a launch on Windows. The wait at exit has unit
+  tests; closing Launcher while the argument file was still waiting was checked by hand on
+  Windows 11.
 - No automated test drives the certificate-changed, port-mismatch or cache-mismatch prompts.
 - No automated test runs the web admin button against a real engine. The check has unit tests
   against a local HTTPS server, and the button was checked by hand against OIE 4.7.0 with and

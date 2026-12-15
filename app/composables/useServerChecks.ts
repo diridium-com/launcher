@@ -37,7 +37,8 @@ export const useServerChecks = () => {
     versions[server.id] = null
     let status = LandingScreenServerStatus.UNAVAILABLE
     let version: string | null = null
-    // Aborting also stops reading a body that has stalled (plugin-http drops it).
+    // Aborting also stops waiting for a body that has stalled. plugin-http keeps that
+    // connection open until the server ends it.
     const abort = new AbortController()
     const timer = setTimeout(() => abort.abort(), CHECK_TIMEOUT_MS)
     try {
@@ -55,6 +56,9 @@ export const useServerChecks = () => {
       if (res.ok) {
         const text = (await res.text()).trim()
         if (text.length <= 32 && VERSION.test(text)) version = text
+      } else {
+        // An unread body stays open on plugin-http's Rust side until it's cancelled.
+        await res.body?.cancel()
       }
     } catch {
       // unreachable, not a web address, or no full answer in time

@@ -155,13 +155,14 @@ jobs:
         working-directory: src-tauri
         run: |
           cargo test --locked
-          cargo clippy --locked -- -D warnings
+          cargo clippy --locked --all-targets -- -D warnings
 
-      - name: Argument-file tests (the other four runners)
+      - name: Argument-file tests and Rust lint (the other four runners)
         # The full suite runs on ubuntu-latest above. These are the tests whose code
         # differs by platform: stdin on macOS and Linux, a file in the Windows code page
         # on Windows (src-tauri/src/admin_args.rs).
         # A filter that matches nothing passes with 0 tests, so check the Java test ran.
+        # Clippy runs here too: code for Windows or macOS only is linted nowhere else.
         if: matrix.platform != 'ubuntu-latest'
         working-directory: src-tauri
         shell: bash
@@ -169,6 +170,7 @@ jobs:
           cargo test --locked admin_args:: 2>&1 | tee "$RUNNER_TEMP/admin-args-tests.log"
           grep -qF 'admin_args::tests::hands_java_its_arguments_without_showing_them_in_the_process_list ... ok' \
             "$RUNNER_TEMP/admin-args-tests.log" || { echo "::error::The argument-file test did not run."; exit 1; }
+          cargo clippy --locked --all-targets -- -D warnings
 
       - name: Sync node version and setup cache
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
