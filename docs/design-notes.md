@@ -66,6 +66,15 @@ Certificate errors are ignored, as they are for the status dot. The check only d
 to show a button and a version. The browser that opens the page checks the certificate itself,
 and Launcher's pin doesn't carry over to it.
 
+## Opening links
+
+The help button and the web admin button open a URL in the default browser through the shell
+plugin's `open` command. Its permission in `src-tauri/capabilities/default.json` carries no URL
+list. The shell plugin's permissions list programs it may run, and a URL list there was ignored:
+its generated permission schema has no URL field. What limits `open` is the plugin's own check,
+by default `^((mailto:\w+)|(tel:\w+)|(https?://\w+)).+` (plugin-shell 2.5.0's documentation).
+The web admin button's URL is built on the Rust side from the saved address, http or https only.
+
 ## The jar cache
 
 Connections to the same engine type and version share one jar cache. A connection set not to
@@ -124,6 +133,17 @@ and those logs show only `java @<file>`:
 - Java 8 has no argument files, so with Java 8 the password is still on the command line, and
   the form says that, as it does for the Windows case above. Launcher reads the version from the `java -version` it already runs
   before each launch. When that output has no version, the arguments go on the command line.
+
+## Launcher's log
+
+Launcher writes its own log only when started with `--debug` (`src-tauri/src/logging.rs`), so a
+normal start creates no new file. Without the switch its log messages go nowhere, as before.
+With it, Launcher's messages from debug up, and other libraries' warnings and errors, go to
+`.launcher/logs/launcher.log`, beside the administrator's per-connection logs; a log over 1 MB at
+startup becomes `launcher.log.1`. No message includes the saved password or the administrator's
+arguments. One can quote part of `launcher-data.json`: the parse error when that file is damaged.
+The log sits in the same folder as that file, readable only by its owner on macOS and Linux. The
+logger is a few lines on the `log` crate Launcher already used, so it adds no dependency.
 
 ## Windows and WebView2
 
@@ -188,6 +208,19 @@ writing) and its `ubuntu-24.04-arm` runner. They need a C library at least as ne
 they were built with. Measured on 2026-11-09: the x64 `.deb` binary needs glibc 2.39, the x64
 AppImage needs 2.43 for the libraries it bundles, and the ARM64 AppImage needs 2.39. None of
 them start on Ubuntu 22.04, which has glibc 2.35, while a build made on 22.04 runs there.
+
+## Frontend build
+
+Since 2.5.0 the frontend is plain Vite with Vue and vue-router (`vite.config.ts`, `app/main.ts`,
+`app/router.ts`). It was Nuxt before. Nuxt's server-side tooling, which a Tauri app never runs,
+brought in 48 of the 50 open Dependabot alerts (2026-12-03); without it the lockfile went from
+748 entries to 179.
+
+- The build finds the icons the app uses by scanning `app/` for `ph:` names and bundles only
+  those. A name the Phosphor set doesn't have fails the build. Restart the dev server after
+  naming a new icon. The icon picker still loads the whole set, and only when it opens.
+- Tailwind stays: it runs only at build time, adds about ten packages per machine, and the
+  design is built on it.
 
 ## Expected warnings
 

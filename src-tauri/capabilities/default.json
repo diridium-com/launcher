@@ -19,11 +19,6 @@
         { "url": "https://**:**" }
       ]
     },
-    {
-      "identifier": "shell:allow-open",
-      "allow": [
-        { "url": "https://github.com/diridium-com/launcher/wiki" }
-      ]
-    }
+    "shell:allow-open"
   ]
 }

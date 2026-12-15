@@ -20,6 +20,7 @@ use crate::webstart::{LoadConfig, WebstartFile};
 mod admin_args;
 mod connection;
 mod console;
+mod logging;
 mod tls;
 mod webadmin;
 mod webstart;
@@ -445,6 +446,10 @@ fn main() {
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(&launcher_directory, fs::Permissions::from_mode(0o700));
+    }
+    // Launcher's own log, only when started with --debug (logging.rs).
+    if let Some(path) = logging::init(std::env::args_os(), &launcher_directory) {
+        log::info!("Launcher {} started with {}; logging to {}", APP_VERSION, logging::SWITCH, path.display());
     }
     // Administrator argument files a killed launcher left behind (Windows only
     // writes them; see admin_args.rs).

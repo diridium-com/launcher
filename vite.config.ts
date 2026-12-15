@@ -66,7 +66,9 @@ export default defineConfig({
   },
 
   clearScreen: false,
-  envPrefix: ["VITE_", "TAURI_"],
+  // TAURI_ENV_ is what the Tauri CLI sets. A bare TAURI_ would also match
+  // TAURI_SIGNING_PRIVATE_KEY if one were ever set for a build.
+  envPrefix: ["VITE_", "TAURI_ENV_"],
 
   server: {
     // tauri.conf.json's devUrl.
