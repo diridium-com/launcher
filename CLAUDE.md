@@ -24,9 +24,11 @@ cargo test
   - `main.rs` — Tauri command handlers and app setup
   - `connection.rs` — ConnectionStore, connection persistence, per-connection cert pin storage
   - `webstart.rs` — JNLP parsing, jar downloading, Java process launching
-  - `admin_args.rs` — hands the administrator its arguments (saved password included) in a Java argument file instead of on its command line: stdin on macOS/Linux, a short-lived code-page file in `.launcher` on Windows, the command line for Java 8
+  - `admin_args.rs` — hands the administrator its arguments (saved password included) in a Java argument file instead of on its command line: stdin on macOS/Linux, a short-lived code-page file in `.launcher` on Windows, the command line for Java 8 or a Java version it can't read, and for a double-byte character ending in a backslash byte (Japanese and Chinese Windows)
   - `tls.rs` — per-connection TLS certificate pinning (trust-on-first-use) and the pinned reqwest client
   - `console.rs` — native console subsystem (streams the admin process stdout/stderr to a Tauri window)
+  - `webadmin.rs` — finds the web administrator an engine serves itself, for the server list's web admin button
+  - `logging.rs` — Launcher's own log, written to `.launcher/logs/launcher.log` only when started with `--debug`
 - `app/` — Vue 3 frontend (pages, components, composables, types; routes in `router.ts`, icons in `icons.ts`, built by `vite.config.ts`)
 
 ## Conventions

@@ -300,13 +300,24 @@ pub fn after_spawn(delivery: Delivery, child: &mut Child) -> Option<ExitNotice> 
 }
 
 /// Wait for the Windows argument files still waiting for deletion: normally about a
-/// second after a launch, at most [`FILE_LIFETIME`] plus the retries.
+/// second after a launch, at most [`FILE_LIFETIME`] plus the retries after the last one.
 /// Called when the launcher exits, after its windows are gone, so quitting right
 /// after a launch doesn't leave the file (and the password in it) behind.
 pub fn finish_pending_deletions() {
-    let handles = std::mem::take(&mut *PENDING_DELETIONS.lock().expect("pending deletions lock poisoned"));
-    for handle in handles {
-        let _ = handle.join();
+    join_all(&PENDING_DELETIONS);
+}
+
+/// Join every handle in `list` until a read finds it empty: a launch that reaches
+/// [`after_spawn`] while an earlier deletion is being waited for adds its own.
+fn join_all(list: &Mutex<Vec<JoinHandle<()>>>) {
+    loop {
+        let handles = std::mem::take(&mut *list.lock().expect("pending deletions lock poisoned"));
+        if handles.is_empty() {
+            return;
+        }
+        for handle in handles {
+            let _ = handle.join();
+        }
     }
 }
 
@@ -586,9 +597,32 @@ mod tests {
         std::fs::remove_dir(&dir).unwrap();
     }
 
-    /// Starts a small Java program through [`prepare`] and [`after_spawn`], exactly
-    /// as the launcher starts the administrator, and checks that it receives every
-    /// argument intact while the process list shows none of them. Each case first
+    /// A launch that reaches after_spawn while the launcher is already waiting for an
+    /// earlier deletion adds its own to the list, and that one is waited for too.
+    #[test]
+    fn finishing_pending_deletions_waits_for_one_added_meanwhile() {
+        let list = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (added_to, late_done) = (std::sync::Arc::clone(&list), std::sync::Arc::clone(&done));
+        let first = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            let late = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(300));
+                late_done.store(true, std::sync::atomic::Ordering::SeqCst);
+            });
+            added_to.lock().unwrap().push(late);
+        });
+        list.lock().unwrap().push(first);
+        join_all(&list);
+        assert!(done.load(std::sync::atomic::Ordering::SeqCst), "the deletion added during the wait was waited for");
+    }
+
+    /// Starts a small Java program through [`prepare`] and [`after_spawn`], the
+    /// functions the launch uses, and checks that it receives every argument intact
+    /// while the process list shows none of them. Like the launch code in
+    /// `webstart.rs`, the test splits the JVM options with [`command_line_prefix_len`]
+    /// itself. It passes one short classpath, not the administrator's jars, and its
+    /// folder name has a space, as a profile path can. Each case first
     /// runs as a command-line control, which must show the password, to prove the
     /// process-list check can see one. One case also passes a user `@file` among the
     /// JVM options, which must still take effect. Needs JAVA_HOME pointing at a JDK 9
@@ -601,7 +635,7 @@ mod tests {
         let java = bin.join(if cfg!(windows) { "java.exe" } else { "java" });
         let javac = bin.join(if cfg!(windows) { "javac.exe" } else { "javac" });
 
-        let dir = std::env::temp_dir().join(format!("launcher-admin-args-test-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("launcher admin-args test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&dir).unwrap();
         // Writes the property "foo" and its arguments (control characters made
         // visible) to the file "out", then stays alive until the file "release"
