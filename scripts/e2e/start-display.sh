@@ -39,11 +39,12 @@ echo "\$(date -u +%FT%TZ) xdg-open \$*" >> "$R/xdg-open.log"
 EOF
 chmod +x "$R/shim/xdg-open"
 
-# Xvfb picks a free display number and writes it to fd 3.
+# Xvfb picks a free display number and writes it to fd 3. Up to 30 s: 5 s was not
+# enough on a slow CI runner (launcher PR #81's run 49423870499, first attempt).
 setsid Xvfb -displayfd 3 -screen 0 1280x800x24 -nolisten tcp 3> "$R/display.txt" \
   > "$R/xvfb.log" 2>&1 < /dev/null &
 echo $! > "$R/xvfb.pid"
-for _ in $(seq 1 50); do
+for _ in $(seq 1 300); do
   [ -s "$R/display.txt" ] && break
   sleep 0.1
 done
