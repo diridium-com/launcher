@@ -239,7 +239,10 @@ brought in 48 of the 50 open Dependabot alerts (2026-12-03); without it the lock
   is due, and lists cargo audit's unmaintained, unsound and yanked crates. None of these fail it.
 
 Clippy runs with warnings as errors, and `oxlint` fails the build on any frontend warning, so
-neither should print warnings.
+neither should print warnings. `npm run typecheck` (vue-tsc, since 2.5.0) fails it on any type
+error in `app/` or `vite.config.ts`. The address field's placeholder in
+`app/pages/connections/[id].vue` is a script constant only because vue-tsc 3.3.14 misread the
+rest of that template after a `//` in it.
 
 ## What the tests don't cover
 

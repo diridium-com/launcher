@@ -14,6 +14,11 @@ const connectionId = route.params.id
 
 const isNewConnection = connectionId === "new-connection"
 
+// Kept out of the template: vue-tsc 3.3.14 misreads the rest of the template after
+// a "//" in it, and reported isNewConnection there as a ref. Try putting it back
+// when vue-tsc is upgraded.
+const addressPlaceholder = "https://hostname:8443"
+
 const groups: string[] = await invoke<string[]>("get_all_groups")
 const engineTypes: string[] = await invoke<string[]>("get_all_engine_types")
 
@@ -196,7 +201,7 @@ const handleDelete = async () => {
         <section class="space-y-3">
           <h2 class="text-xs font-medium text-text-tertiary uppercase tracking-wider">Connection</h2>
           <connection-input type="text" label="Name" placeholder="My Server" v-model="server.name" />
-          <connection-input type="text" label="Address" placeholder="https://hostname:8443" v-model="server.address" />
+          <connection-input type="text" label="Address" :placeholder="addressPlaceholder" v-model="server.address" />
           <div class="space-y-1">
             <label class="block text-sm font-medium text-text-secondary select-none">Engine Type</label>
             <insertable-dropdown :options="engineTypes" v-model="server.engineType" />

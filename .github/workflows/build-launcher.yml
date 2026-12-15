@@ -194,6 +194,11 @@ jobs:
         if: matrix.platform == 'ubuntu-latest'
         run: npm run lint
 
+      - name: Type-check the frontend (ubuntu only)
+        # vue-tsc over app/ and vite.config.ts; any type error fails the build.
+        if: matrix.platform == 'ubuntu-latest'
+        run: npm run typecheck
+
       - name: npm security audit (ubuntu only)
         if: matrix.platform == 'ubuntu-latest'
         # npm audit has no ignore list, so this filters its JSON report. It fails

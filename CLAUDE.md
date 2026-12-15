@@ -6,6 +6,7 @@ Tauri v2 desktop app for launching and managing integration engine administrator
 
 ```bash
 npm install          # frontend dependencies
+npm run typecheck    # vue-tsc over app/ and vite.config.ts (CI runs it next to npm run lint)
 npm run tauri build  # full build (frontend + Rust + .app/.dmg bundle)
 ```
 
