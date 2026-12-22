@@ -5,7 +5,7 @@ Tauri v2 desktop app for launching and managing integration engine administrator
 ## Build
 
 ```bash
-npm install          # frontend dependencies
+npm ci --ignore-scripts  # frontend dependencies, as CI installs them; npm install can rewrite the lockfile
 npm run typecheck    # vue-tsc over app/ and vite.config.ts (CI runs it next to npm run lint)
 npm run tauri build  # full build (frontend + Rust + .app/.dmg bundle)
 ```
