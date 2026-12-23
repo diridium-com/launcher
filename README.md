@@ -146,7 +146,7 @@ CI's build steps are in [`.github/workflows/build-launcher.yml`](.github/workflo
 ### Quick start
 
 ```bash
-npm install
+npm ci --ignore-scripts
 npm run tauri build
 ```
 
